@@ -197,32 +197,23 @@ const categorySlugs = ['coffee', 'tea', 'truffle', 'essential-oil'] as const;
 type LocalizedCopy = { name: string; origin?: string; altitude?: string; description?: string; spec?: string };
 const englishContent: Record<string, LocalizedCopy> = {
   'COF-NUJ-001': {
-    name: 'Muling Coffee',
-    origin: 'Nujiang Valley, Yunnan',
+    name: 'Yunnan Specialty Coffee · Typica Washed',
+    origin: 'Yunman Estate, Lushui, Nujiang, Yunnan',
     altitude: '1,500 m',
-    description: 'Specialty coffee grown in the Nujiang Valley of Yunnan, sun-dried and slow roasted.',
-    spec: '250g / bag · whole bean',
+    description: 'Typica | Washed | Light roast | Cupping 89 | Moisture 11.5% | 18 mesh | Defect 3% | 30kg jute bag. Notes: nut, longan, honey, lemon. Organic conversion certificate 375OP2501270.',
+    spec: '30kg / jute bag · green bean',
   },
   'TEA-LC-001': {
-    name: 'Hani Ancient Tree Tea',
-    origin: 'Lüchun, Yunnan',
-    altitude: '1,900 m',
-    description: 'Hand-picked from old tea trees in the highlands of Lüchun, Yunnan.',
-    spec: '100g / jar · loose leaf',
+    name: 'Yunnan Ancient Tree Tea',
+    description: 'Origin, grade and specifications to be filled with the real sourcing data.',
   },
   'TRU-001-100g': {
-    name: 'Lijiang Black Truffle',
-    origin: 'Lijiang, Yunnan',
-    altitude: '1,800 m',
-    description: 'Wild-harvested black truffle from the highlands of Lijiang at 1,800 m.',
-    spec: '100g / bag · fresh',
+    name: 'Yunnan Black Truffle',
+    description: 'Grade, origin, harvest season and specifications to be filled with the real sourcing data.',
   },
   'SKU-1793888955283': {
-    name: 'Fresh Breeze Botanical Oil',
-    origin: 'Kunming, Yunnan',
-    altitude: '1,900 m',
-    description: 'Tea tree hydrosol blended with clary sage essential oil. No synthetic fragrance.',
-    spec: '30ml / bottle',
+    name: 'Yunnan Botanical Essential Oil',
+    description: 'Botanical source, extraction method, composition and specifications to be filled with the real sourcing data.',
   },
 };
 

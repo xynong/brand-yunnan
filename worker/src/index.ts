@@ -469,11 +469,14 @@ const FOUR_CATEGORIES: [string, string, string][] = [
   ['truffle', '云南黑松露', 'Black Truffle'],
   ['essential-oil', '云南植物精油', 'Botanical Essential Oil'],
 ];
+// 占位目录：产地/规格/认证/风味来自资料库「产品采购数据」真实表；
+// 售价、成本、库存为占位值（用户补充真实数据后由 db/product-catalog.csv 覆盖）。
+// selling_points 里的 PLACEHOLDER 标记仅用于中台识别，商城前端不展示该字段。
 const SEED_PRODUCTS = [
-  { sku: 'COF-NUJ-001', category: 'coffee', name: '木澪咖啡 · 怒江日晒', origin: '云南怒江峡谷', altitude: '1,500 m', unit: '袋', weight: '250g', price_cents: 2800, cost_cents: 1400, cover_url: 'https://xyong.ccwu.cc/assets/product-coffee.jpg', description: '怒江峡谷 1,500 米高海拔精品咖啡，日晒处理、慢火烘焙，带柑橘与红糖风味。', selling_points: '高海拔|日晒|单一产区|可溯源批次', on_hand: 60 },
-  { sku: 'TEA-LC-001', category: 'tea', name: '哈尼古树茶 · 绿春', origin: '云南绿春', altitude: '1,900 m', unit: '罐', weight: '100g', price_cents: 3900, cost_cents: 1900, cover_url: 'https://xyong.ccwu.cc/assets/product-tea.jpg', description: '绿春哈尼梯田 1,900 米古树茶，手工采摘、传统晒青，回甘绵长。', selling_points: '古树|手工采摘|晒青|可溯源批次', on_hand: 40 },
-  { sku: 'TRU-001-100g', category: 'truffle', name: '丽江黑松露 · 鲜品', origin: '云南丽江', altitude: '1,800 m', unit: '袋', weight: '100g', price_cents: 8900, cost_cents: 5200, cover_url: 'https://xyong.ccwu.cc/assets/product-truffle.jpg', description: '丽江 1,800 米高地野生黑松露，当季采收、冷链直达，香气浓郁。', selling_points: '野生|当季|冷链|可溯源批次', on_hand: 25 },
-  { sku: 'SKU-1793888955283', category: 'essential-oil', name: '清风植物精油 · 30ml', origin: '云南昆明', altitude: '1,900 m', unit: '瓶', weight: '30ml', price_cents: 3200, cost_cents: 1500, cover_url: 'https://xyong.ccwu.cc/assets/product-oil.jpg', description: '茶树纯露调配快乐鼠尾草精油，无合成香精，气味清冽。', selling_points: '天然|无合成香精|小批量|可溯源批次', on_hand: 50 },
+  { sku: 'COF-NUJ-001', category: 'coffee', name: '云南精品咖啡 · 铁皮卡水洗', origin: '云南省怒江州泸水市云蔓庄园，海拔 1500m', altitude: '1,500 m', unit: '麻袋', weight: '30kg', price_cents: 2800, cost_cents: 1400, cover_url: 'https://xyong.ccwu.cc/assets/product-coffee.jpg', description: '铁皮卡 Typica｜水洗｜浅烘｜杯测 89 分｜含水率 11.5%｜18 目｜瑕疵率 3%｜30kg 麻袋。风味：坚果、桂圆、蜂蜜、柠檬；保质期生豆 2 年 / 熟豆 1 年。有机转换认证书编号 375OP2501270。', selling_points: 'PLACEHOLDER_PRICE|真实采购数据|有机转换认证 375OP2501270|杯测89分|水洗浅烘', on_hand: 60 },
+  { sku: 'TEA-LC-001', category: 'tea', name: '云南古树茶', origin: '', altitude: '', unit: '份', weight: '', price_cents: 3900, cost_cents: 1900, cover_url: 'https://xyong.ccwu.cc/assets/product-tea.jpg', description: '产地、品类、等级、规格等采购数据待补充；照片与检测报告待上传。', selling_points: 'PLACEHOLDER_ALL|采购数据待补充', on_hand: 40 },
+  { sku: 'TRU-001-100g', category: 'truffle', name: '云南黑松露', origin: '', altitude: '', unit: '份', weight: '', price_cents: 8900, cost_cents: 5200, cover_url: 'https://xyong.ccwu.cc/assets/product-truffle.jpg', description: '等级、产地、采收季、规格等采购数据待补充；照片与检测报告待上传。', selling_points: 'PLACEHOLDER_ALL|采购数据待补充', on_hand: 25 },
+  { sku: 'SKU-1793888955283', category: 'essential-oil', name: '云南植物精油', origin: '', altitude: '', unit: '份', weight: '', price_cents: 3200, cost_cents: 1500, cover_url: 'https://xyong.ccwu.cc/assets/product-oil.jpg', description: '植物来源、提取方式、成分、规格等采购数据待补充；照片与安全报告待上传。', selling_points: 'PLACEHOLDER_ALL|采购数据待补充', on_hand: 50 },
 ];
 
 async function tableInfo(env: Env, table: string) {
@@ -509,6 +512,14 @@ async function ensureCatalog(env: Env) {
     if (!pc.length) return;
     const pn = pc.map(c => c.name);
     const idCol = pc.find(c => c.name === 'id');
+    // 一次性迁移：把上一版纯占位商品（selling_points 为旧标记）换成真实采购数据占位，
+    // 精确匹配旧值，用户后续录入的真实数据（含 PLACEHOLDER 标记或自定义值）不会被覆盖。
+    const LEGACY: Record<string, string> = {
+      'COF-NUJ-001': '高海拔|日晒|单一产区|可溯源批次',
+      'TEA-LC-001': '古树|手工采摘|晒青|可溯源批次',
+      'TRU-001-100g': '野生|当季|冷链|可溯源批次',
+      'SKU-1793888955283': '天然|无合成香精|小批量|可溯源批次',
+    };
     for (const p of SEED_PRODUCTS) {
       const row: any = {
         sku: p.sku, name: p.name, category_id: catId[p.category], origin: p.origin, altitude: p.altitude,
@@ -518,6 +529,14 @@ async function ensureCatalog(env: Env) {
       };
       if (idCol && idCol.type.includes('TEXT')) row.id = 'prd-' + p.sku;
       const keys = Object.keys(row).filter(k => pn.includes(k));
+      const cur = await env.DB.prepare(`SELECT id,selling_points FROM products WHERE sku=?`).bind(p.sku).first<any>();
+      if (cur && LEGACY[p.sku] && String(cur.selling_points || '') === LEGACY[p.sku]) {
+        const upd = keys.filter(k => k !== 'id');
+        try {
+          await env.DB.prepare(`UPDATE products SET ${upd.map(k => `${k}=?`).join(',')} WHERE id=?`)
+            .bind(...upd.map(k => row[k]), cur.id).run();
+        } catch (e) { console.log('[catalog-seed] legacy migrate skipped:', p.sku); }
+      }
       await env.DB.prepare(`INSERT OR IGNORE INTO products (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`)
         .bind(...keys.map(k => row[k])).run();
       const pr = await env.DB.prepare(`SELECT id FROM products WHERE sku=?`).bind(p.sku).first<any>();
@@ -559,7 +578,7 @@ export default {
       return new Response(obj.body, {headers});
     }
 
-    if (url.pathname === '/api/health') return json({ ok: true, service: 'xyong-commerce-api', version: '3.1.0', catalog: 'four-categories' }, 200, origin);
+    if (url.pathname === '/api/health') return json({ ok: true, service: 'xyong-commerce-api', version: '3.2.0', catalog: 'four-categories', data_source: 'product-catalog.csv' }, 200, origin);
 
     // ================= 手机端实地采集页 =================
     if (url.pathname === '/field' || url.pathname === '/field/') {
@@ -1422,7 +1441,7 @@ export default {
         ).all<{name: string}>();
         const r2Result = await env.ASSETS.list({ limit: 1 });
         return json({
-          ok: true, version: '3.1.0', mode: 'read_only', checked_at: new Date().toISOString(),
+          ok: true, version: '3.2.0', mode: 'read_only', checked_at: new Date().toISOString(),
           d1: { connected: true, database: 'xyong-db', table_count: tableResult.results.length, tables: tableResult.results.map(row => row.name) },
           r2: { connected: true, bucket: 'xyong-media', has_objects: r2Result.objects.length > 0, listing_truncated: r2Result.truncated }
         }, 200, origin);

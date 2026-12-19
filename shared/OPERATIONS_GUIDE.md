@@ -3,14 +3,44 @@
 > 目标：只卖四大产品线 — 云南精品咖啡、云南古树茶、云南黑松露、云南植物精油。
 > 文山三七、野生天麻已下线；商城品类、后端分类与中台下拉统一为四品。
 
+## 〇、产品数据驱动：占位 → 你的真实数据
+
+**数据链路已经跑通**：商品数据 → D1 → `GET /api/store/products` → 商城 `/shop/` 渲染 → 加购 → 结账 → 库存联动。
+前端不含任何写死的商品，品类、名称、价格、库存、图片全部由 D1 数据驱动。
+
+**当前 4 行是占位**（`db/product-catalog.csv`，工作区副本 `产品数据.csv`）：
+
+| 数据 | 状态 |
+| --- | --- |
+| 品类、产品名称、咖啡的产地/规格/杯测/含水率/认证编号/风味 | 来自资料库「产品采购数据」**真实表** |
+| 古树茶 / 黑松露 / 植物精油的产地、等级、规格、检测报告 | 采购表里标注「待补充」，按原样占位 |
+| **售价、成本、库存** | **占位数值**（28/39/89/32 USD 与 60/40/25/50），等你补真实数据 |
+
+CSV 的 `data_status` 列标记占位：`placeholder_price`（仅价格占位）或 `placeholder`（整体占位）；
+补完真实数据后改成 `real`。中台可通过 `selling_points` 里的 `PLACEHOLDER_*` 标记识别占位商品。
+
+**你补充真实数据的两种方式（都不需要重新构建网站）**：
+
+1. **CSV 批量同步（推荐）**：编辑 `产品数据.csv`（或仓库 `db/product-catalog.csv`）→ 把中台访问码写入 `~/.xyong_admin`
+   （或设环境变量 `XYONG_ADMIN_TOKEN`）→ 运行
+   `python scripts/sync-catalog.py --dry-run` 预检，再 `python scripts/sync-catalog.py` 同步。
+   脚本按 `sku` 调用 `POST /api/ops/products`（`ON CONFLICT(sku) DO UPDATE`），**占位 SKU 会被真实数据覆盖**，
+   新 SKU 会新增；同步完刷新 `/shop/` 即生效。CSV 字段见文件表头，与中台「新增商品」表单一一对应。
+2. **中台「商品」页**：直接改价、改库存、改描述、上下架，保存后即时生效。
+
+**安全边界**：Worker 的 `ensureCatalog()` 用 `INSERT OR IGNORE`，只在商品不存在时补占位；
+你已经录入的真实数据（同 SKU 或新 SKU）在后续任何部署中都不会被覆盖。
+新增 SKU 时，若需要英文界面显示纯英文，请在 `apps/storefront/src/main.tsx` 的 `englishContent` 加一行英文对照，
+否则英文界面回退中文（不会半中半英）。
+
 ## 一、首发四支商品（Worker 自举写入 D1，幂等）
 
-| SKU | 品类 | 商品 | 产地/海拔 | 规格 | 售价 | 首发库存 | 封面 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `COF-NUJ-001` | coffee | 木澪咖啡 · 怒江日晒 | 怒江峡谷 / 1,500 m | 250g 袋 | US$28.00 | 60 | `/assets/product-coffee.jpg` |
-| `TEA-LC-001` | tea | 哈尼古树茶 · 绿春 | 绿春 / 1,900 m | 100g 罐 | US$39.00 | 40 | `/assets/product-tea.jpg` |
-| `TRU-001-100g` | truffle | 丽江黑松露 · 鲜品 | 丽江 / 1,800 m | 100g 袋 | US$89.00 | 25 | `/assets/product-truffle.jpg` |
-| `SKU-1793888955283` | essential-oil | 清风植物精油 · 30ml | 昆明 / 1,900 m | 30ml 瓶 | US$32.00 | 50 | `/assets/product-oil.jpg` |
+| SKU | 品类 | 商品 | 产地/规格（真实采购数据） | 占位售价 | 占位库存 | 封面 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `COF-NUJ-001` | coffee | 云南精品咖啡 · 铁皮卡水洗 | 怒江州泸水市云蔓庄园 1,500m；铁皮卡/水洗/浅烘/杯测 89/含水率 11.5%/18 目/瑕疵率 3%/30kg 麻袋；有机转换认证 375OP2501270 | US$28.00 | 60 | `/assets/product-coffee.jpg` |
+| `TEA-LC-001` | tea | 云南古树茶 | 产地、等级、规格待补充 | US$39.00 | 40 | `/assets/product-tea.jpg` |
+| `TRU-001-100g` | truffle | 云南黑松露 | 等级、产地、采收季、规格待补充 | US$89.00 | 25 | `/assets/product-truffle.jpg` |
+| `SKU-1793888955283` | essential-oil | 云南植物精油 | 植物来源、提取方式、成分、规格待补充 | US$32.00 | 50 | `/assets/product-oil.jpg` |
 
 自举逻辑在 `worker/src/index.ts` 的 `ensureCatalog()`：Worker 部署后首个请求执行，用
 `INSERT OR IGNORE` 补四品分类与四支商品及库存，把非四品分类 `active=0`、非四品在售商品

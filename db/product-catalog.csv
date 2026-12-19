@@ -1,0 +1,5 @@
+﻿sku,name,category,origin,altitude,unit,weight,price_usd,cost_usd,on_hand,status,description,selling_points,cover_url,data_status
+COF-NUJ-001,云南精品咖啡 · 铁皮卡水洗,coffee,云南省怒江州泸水市云蔓庄园，海拔 1500m,"1,500 m",麻袋,30kg,28.00,14.00,60,published,"铁皮卡 Typica｜水洗｜浅烘｜杯测 89 分｜含水率 11.5%｜18 目｜瑕疵率 3%｜30kg 麻袋。风味：坚果、桂圆、蜂蜜、柠檬；保质期生豆 2 年 / 熟豆 1 年。有机转换认证书编号 375OP2501270。",PLACEHOLDER_PRICE|真实采购数据|有机转换认证 375OP2501270|杯测89分|水洗浅烘,https://xyong.ccwu.cc/assets/product-coffee.jpg,placeholder_price
+TEA-LC-001,云南古树茶,tea,,,份,,39.00,19.00,40,published,"产地、品类、等级、规格等采购数据待补充；照片与检测报告待上传。",PLACEHOLDER_ALL|采购数据待补充,https://xyong.ccwu.cc/assets/product-tea.jpg,placeholder
+TRU-001-100g,云南黑松露,truffle,,,份,,89.00,52.00,25,published,"等级、产地、采收季、规格等采购数据待补充；照片与检测报告待上传。",PLACEHOLDER_ALL|采购数据待补充,https://xyong.ccwu.cc/assets/product-truffle.jpg,placeholder
+SKU-1793888955283,云南植物精油,essential-oil,,,份,,32.00,15.00,50,published,"植物来源、提取方式、成分、规格等采购数据待补充；照片与安全报告待上传。",PLACEHOLDER_ALL|采购数据待补充,https://xyong.ccwu.cc/assets/product-oil.jpg,placeholder
