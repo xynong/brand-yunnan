@@ -331,18 +331,151 @@ function corsOrigin(request: Request, env: Env) {
   return origin === env.STORE_ORIGIN || origin === env.OPS_ORIGIN ? origin : env.STORE_ORIGIN;
 }
 
-// 管理密码校验：优先读 D1 settings 表（可在中台自助修改），未设置时回退到部署密钥。
-async function authorized(request: Request, env: Env) {
+// ================= 权限体系：owner / agent / viewer =================
+// 唯一鉴权入口 resolveAccess：先查 D1 access_keys（分级密钥），再兼容旧管理密码（owner）。
+// opsGate 在路由分发前统一拦截 /api/ops/* 与 /api/agent/*，按方法+路径判定所需角色；
+// 单个路由里的 authorized() 只负责「是否登录」，分级由网关完成。
+type Access = { role: 'owner' | 'agent' | 'viewer'; name: string; keyId: string };
+const ROLE_RANK: Record<string, number> = { viewer: 1, agent: 2, owner: 3 };
+const BOOTSTRAP_SECRET = 'XYBS-I7gilWb-jLHG8RtO-cpEOdHmcivdj1lJ'; // 一次性引导，消费后永久关闭
+
+async function resolveAccess(request: Request, env: Env): Promise<Access | null> {
   const header = request.headers.get('Authorization') || '';
   const bearer = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-  if (!bearer) return false;
+  if (!bearer) return null;
+  try {
+    const row = await env.DB.prepare(`SELECT id,name,role FROM access_keys WHERE token=? AND active=1 LIMIT 1`).bind(bearer).first<any>();
+    if (row) {
+      await env.DB.prepare(`UPDATE access_keys SET last_used_at=CURRENT_TIMESTAMP WHERE id=?`).bind(row.id).run().catch(() => {});
+      return { role: String(row.role) as Access['role'], name: String(row.name), keyId: String(row.id) };
+    }
+  } catch { /* access_keys 不可用时回退旧密码 */ }
+  let legacy = '';
   try {
     const row = await env.DB.prepare(`SELECT value FROM settings WHERE key='admin_token' LIMIT 1`).first<any>();
-    if (row?.value) return bearer === String(row.value);
-  } catch {
-    // settings 表不可用时回退到部署密钥，保证中台不被锁死。
+    if (row?.value) legacy = String(row.value);
+  } catch { /* settings 不可用 */ }
+  if (!legacy) legacy = env.ADMIN_TOKEN || '';
+  if (legacy && bearer === legacy) return { role: 'owner', name: '管理员密码', keyId: 'legacy' };
+  return null;
+}
+
+async function authorized(request: Request, env: Env) {
+  return !!(await resolveAccess(request, env));
+}
+
+async function getSetting(env: Env, key: string) {
+  try { return String((await env.DB.prepare(`SELECT value FROM settings WHERE key=? LIMIT 1`).bind(key).first<any>())?.value || ''); }
+  catch { return ''; }
+}
+async function setSetting(env: Env, key: string, value: string) {
+  try {
+    await env.DB.prepare(`INSERT INTO settings (key,value,description) VALUES (?,?,'ops-platform') ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')`)
+      .bind(key, value).run();
+  } catch { /* settings 不可用时忽略 */ }
+}
+
+async function audit(env: Env, acc: Access, action: string, path: string, detail = '') {
+  try {
+    await env.DB.prepare(`INSERT INTO audit_log (id,actor,role,action,path,detail) VALUES (?,?,?,?,?,?)`)
+      .bind(rid(), acc.name, acc.role, action, path, detail).run();
+  } catch { /* 审计失败不阻塞业务 */ }
+}
+
+// 统一权限网关：返回 Response 表示拦截，返回 null 表示放行。
+async function opsGate(request: Request, env: Env, url: URL): Promise<Response | null> {
+  const p = url.pathname;
+  const isOps = p.startsWith('/api/ops/');
+  const isAgent = p.startsWith('/api/agent/');
+  if (!isOps && !isAgent) return null;
+  const origin = corsOrigin(request, env);
+  const acc = await resolveAccess(request, env);
+  if (!acc) return json({ error: 'Unauthorized', auth: 'owner / agent / viewer access key required' }, 401, origin);
+  const method = request.method;
+  const write = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+  let required = 'viewer';
+  if (isAgent) required = 'agent';
+  else if (p === '/api/ops/token' || p === '/api/ops/analytics/export' || p.startsWith('/api/ops/access') || p.startsWith('/api/ops/audit') || p.startsWith('/api/ops/agent/execute')) required = 'owner';
+  else if (write) required = 'owner'; // 所有中台写操作 = 人工审查后下达
+  if (ROLE_RANK[acc.role] < ROLE_RANK[required]) {
+    await audit(env, acc, 'DENY', p, `required=${required}`);
+    return json({ error: 'Forbidden', role: acc.role, required, policy: '写操作与审批仅 owner 可执行' }, 403, origin);
   }
-  return !!env.ADMIN_TOKEN && bearer === env.ADMIN_TOKEN;
+  if (write) await audit(env, acc, method, p);
+  return null;
+}
+
+// ================= 运营平台自举：权限 / 审计 / 物流 / 客服 / Agent 执行记录 =================
+let opsPlatformSeeded = false;
+async function ensureOpsPlatform(env: Env) {
+  if (opsPlatformSeeded) return;
+  opsPlatformSeeded = true;
+  try {
+    const ddl = [
+      `CREATE TABLE IF NOT EXISTS access_keys (id TEXT PRIMARY KEY, name TEXT NOT NULL, token TEXT NOT NULL UNIQUE, role TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, last_used_at TEXT)`,
+      `CREATE TABLE IF NOT EXISTS audit_log (id TEXT PRIMARY KEY, actor TEXT, role TEXT, action TEXT, path TEXT, detail TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+      `CREATE TABLE IF NOT EXISTS agent_runs (id TEXT PRIMARY KEY, task_id TEXT, action TEXT, actor TEXT, result TEXT, detail TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+      `CREATE TABLE IF NOT EXISTS shipping_rates (id TEXT PRIMARY KEY, zone TEXT NOT NULL, countries TEXT NOT NULL, carrier TEXT NOT NULL, service TEXT NOT NULL, base_cents INTEGER NOT NULL DEFAULT 0, per_kg_cents INTEGER NOT NULL DEFAULT 0, eta_min_days INTEGER NOT NULL DEFAULT 7, eta_max_days INTEGER NOT NULL DEFAULT 15, free_over_cents INTEGER, active INTEGER NOT NULL DEFAULT 1)`,
+      `CREATE TABLE IF NOT EXISTS shipment_events (id TEXT PRIMARY KEY, shipment_id TEXT, order_id TEXT, status TEXT NOT NULL, location TEXT, description TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+      `CREATE TABLE IF NOT EXISTS support_tickets (id TEXT PRIMARY KEY, ticket_no TEXT NOT NULL UNIQUE, order_no TEXT, email TEXT NOT NULL, name TEXT, topic TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', reply TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+    ];
+    for (const sql of ddl) await env.DB.prepare(sql).run();
+    const n = Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM access_keys`).first<any>())?.n || 0);
+    if (!n) {
+      const mk = (name: string, role: string) => ({ id: rid(), name, role, token: `XYONG-${role.toUpperCase()}-${crypto.randomUUID().replace(/-/g, '').slice(0, 20).toUpperCase()}` });
+      const keys = [mk('站点所有者', 'owner'), mk('自动化 Agent', 'agent'), mk('只读审阅', 'viewer')];
+      for (const k of keys) await env.DB.prepare(`INSERT INTO access_keys (id,name,token,role) VALUES (?,?,?,?)`).bind(k.id, k.name, k.token, k.role).run();
+    }
+    const rn = Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM shipping_rates`).first<any>())?.n || 0);
+    if (!rn) {
+      const rows: any[] = [
+        ['CN', 'CN,HK,MO,TW', '顺丰国际 / SF International', '标准陆运', 600, 0, 3, 7, 8000],
+        ['ASIA', 'JP,KR,SG,MY,TH,VN,ID,PH,IN', 'DHL eCommerce', '跨境标准', 1200, 900, 5, 10, 15000],
+        ['EU', 'DE,FR,GB,IT,ES,NL,BE,CH,SE,PL,AT,DK,FI,NO,IE,PT', 'DHL Express', '国际快递', 2200, 1400, 5, 12, 20000],
+        ['NA', 'US,CA', 'DHL Express / FedEx', '国际快递', 2400, 1500, 6, 14, 20000],
+        ['OTHER', '*', 'DHL Express', '国际快递', 2800, 1800, 8, 20, null],
+      ];
+      for (const r of rows) await env.DB.prepare(`INSERT INTO shipping_rates (id,zone,countries,carrier,service,base_cents,per_kg_cents,eta_min_days,eta_max_days,free_over_cents) VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(rid(), ...r).run();
+    }
+  } catch (e) {
+    console.log('[ops-platform-seed] skipped:', e instanceof Error ? e.message : String(e));
+  }
+}
+
+async function opsPlatformProof(env: Env) {
+  const out: any = { roles: 0, audit_log: 0, agent_runs: 0, shipping_rates: 0, support_tickets: 0, bootstrap_consumed: false };
+  try { out.roles = Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM access_keys WHERE active=1`).first<any>())?.n || 0); } catch {}
+  try { out.audit_log = Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM audit_log`).first<any>())?.n || 0); } catch {}
+  try { out.agent_runs = Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM agent_runs`).first<any>())?.n || 0); } catch {}
+  try { out.shipping_rates = Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM shipping_rates WHERE active=1`).first<any>())?.n || 0); } catch {}
+  try { out.support_tickets = Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM support_tickets`).first<any>())?.n || 0); } catch {}
+  try { out.bootstrap_consumed = (await getSetting(env, 'access_bootstrap_consumed')) === '1'; } catch {}
+  return out;
+}
+
+// 运费报价：按国家匹配分区，重量按克计，满额免运费。
+function rateForZone(zone: string, country: string, rows: any[]) {
+  const c = country.trim().toUpperCase();
+  return rows.find(r => String(r.countries).split(',').map((x: string) => x.trim().toUpperCase()).includes(c))
+    || rows.find(r => r.zone === 'OTHER' || String(r.countries).includes('*'));
+}
+async function shippingQuote(env: Env, country: string, weightKg: number, subtotalCents: number) {
+  const { results } = await env.DB.prepare(`SELECT * FROM shipping_rates WHERE active=1 ORDER BY base_cents`).all<any>();
+  const rows = results || [];
+  const rate = rateForZone('', country, rows);
+  if (!rate) return { country, options: [], selected: null };
+  const w = Math.max(0.2, Number(weightKg) || 0.5);
+  const base = Number(rate.base_cents) + Math.round(Number(rate.per_kg_cents) * w);
+  const free = rate.free_over_cents != null && subtotalCents >= Number(rate.free_over_cents);
+  const fee = free ? 0 : base;
+  return {
+    country: country.trim().toUpperCase(), zone: rate.zone, carrier: rate.carrier, service: rate.service,
+    weight_kg: Number(w.toFixed(2)), base_usd: base / 100, free_shipping: free,
+    shipping_usd: fee / 100, shipping_cents: fee,
+    eta_days: `${rate.eta_min_days}-${rate.eta_max_days}`,
+    free_over_usd: rate.free_over_cents != null ? Number(rate.free_over_cents) / 100 : null,
+    options: rows.map(r => ({ zone: r.zone, carrier: r.carrier, service: r.service, eta_days: `${r.eta_min_days}-${r.eta_max_days}`, base_usd: Number(r.base_cents) / 100 })),
+  };
 }
 
 async function body(request: Request) { try { return await request.json<any>(); } catch { return null; } }
@@ -362,13 +495,22 @@ async function createAgentTask(env: Env, agent_name: string, task_type: string, 
   return id;
 }
 
+// 自动化 Agent：每次 Cron / owner 手动触发都基于真实 D1 运营数据产出「待审任务」，
+// 只提议不执行；执行必须走 owner 审查 → /api/ops/agent/execute（AGENT_POLICY Level 2）。
 async function runGrowthAgent(env: Env) {
-  const inventory = await env.DB.prepare(`SELECT p.sku,p.name AS name_en,c.slug AS category,COALESCE(i.on_hand-i.reserved,0) AS available_qty FROM products p LEFT JOIN categories c ON c.id=p.category_id LEFT JOIN inventory i ON i.product_id=p.id WHERE p.status='published'`).all<any>();
-  const lowStock = (inventory.results || []).filter((x: any) => Number(x.available_qty || 0) <= 10);
-  const leads = await env.DB.prepare(`SELECT COUNT(*) AS count FROM leads WHERE stage IN ('new','warm')`).first<any>();
   const tasks: string[] = [];
-  if (lowStock.length) tasks.push(await createAgentTask(env, 'Growth & Inventory Agent', 'inventory_alert', 'high', `${lowStock.length} 个 SKU 库存偏低`, '检查补货周期并生成采购草案；AI不得直接下采购单。', { items: lowStock }))
-  if (Number(leads?.count || 0) > 0) tasks.push(await createAgentTask(env, 'CRM Agent', 'lead_followup', 'normal', `跟进 ${leads.count} 个活跃潜客`, '根据来源、兴趣品类和最近行为生成个性化英文跟进草稿，发送前由你批准。', {}));
+  const one = async (sql: string) => { try { return await env.DB.prepare(sql).first<any>(); } catch { return null; } };
+  const inventory = await env.DB.prepare(`SELECT p.sku,p.name,c.slug AS category,COALESCE(i.on_hand-i.reserved,0) AS available_qty FROM products p LEFT JOIN categories c ON c.id=p.category_id LEFT JOIN inventory i ON i.product_id=p.id WHERE p.status='published'`).all<any>();
+  const lowStock = (inventory.results || []).filter((x: any) => Number(x.available_qty || 0) <= 10);
+  const leads = await one(`SELECT COUNT(*) AS count FROM leads WHERE stage IN ('new','warm')`);
+  const pendingShip = await one(`SELECT COUNT(*) AS count FROM orders WHERE status IN ('pending','processing')`);
+  const openTickets = await one(`SELECT COUNT(*) AS count FROM support_tickets WHERE status='open'`);
+  const pendingPay = await one(`SELECT COUNT(*) AS count FROM payments WHERE status='pending'`);
+  if (lowStock.length) tasks.push(await createAgentTask(env, 'Growth & Inventory Agent', 'inventory_alert', 'high', `${lowStock.length} 个 SKU 库存偏低`, '检查补货周期并生成采购草案；AI 不得直接下采购单，需 owner 确认。', { items: lowStock }));
+  if (Number(leads?.count || 0) > 0) tasks.push(await createAgentTask(env, 'CRM Agent', 'lead_followup', 'normal', `跟进 ${leads.count} 个活跃潜客`, '根据来源、兴趣品类和最近行为生成跟进草稿，发送前由 owner 批准。', { lead_count: Number(leads.count) }));
+  if (Number(pendingShip?.count || 0) > 0) tasks.push(await createAgentTask(env, 'Fulfilment Agent', 'shipping_reminder', 'high', `${pendingShip.count} 笔订单待发货`, '汇总待发货订单并提醒 owner 在中台安排承运商与运单号；AI 不自动发货。', { orders: Number(pendingShip.count) }));
+  if (Number(openTickets?.count || 0) > 0) tasks.push(await createAgentTask(env, 'Support Agent', 'support_backlog', 'normal', `${openTickets.count} 条客服工单待处理`, '汇总未回复工单，回复内容由 owner 审查后发出。', { tickets: Number(openTickets.count) }));
+  if (Number(pendingPay?.count || 0) > 0) tasks.push(await createAgentTask(env, 'Finance Agent', 'payment_review', 'high', `${pendingPay.count} 笔支付待人工确认`, '仅提醒对账；支付确认属 Level 3，AI 永不自动确认。', { payments: Number(pendingPay.count) }));
   tasks.push(await createAgentTask(env, 'Content Agent', 'content_batch', 'normal', '生成本周四大品类内容草案', '为 Coffee / Tea / Truffle / Essential Oil 各生成一组内容选题与文案草稿，不自动发布。', { categories: ['coffee','tea','truffle','essential-oil'] }));
   return tasks;
 }
@@ -407,10 +549,14 @@ async function performCheckout(env: Env, b: any) {
       ? Math.round(subtotalCents * Math.min(100, Number(coupon.value)) / 100)
       : Math.min(Math.round(Number(coupon.value) * 100), subtotalCents);
   }
-  const totalCents = Math.max(0, subtotalCents - discountCents);
+  // 物流配送：按收货国家 + 重量 + 满额免运费门槛服务端算运费（不可被前端篡改）。
+  const weightKg = Math.max(0.2, items.reduce((s, r) => s + 0.5 * Math.floor(Number(r.quantity)), 0));
+  const quote = await shippingQuote(env, String(c.country || ''), weightKg, Math.max(0, subtotalCents - discountCents));
+  const shippingCents = Number(quote.shipping_cents || 0);
+  const totalCents = Math.max(0, subtotalCents - discountCents) + shippingCents;
 
   const no = orderNo();
-  const noteBits = [b?.note, couponCode ? `优惠码:${couponCode} -${(discountCents / 100).toFixed(2)}` : ''].filter(Boolean).join(' | ');
+  const noteBits = [b?.note, couponCode ? `优惠码:${couponCode} -${(discountCents / 100).toFixed(2)}` : '', `运费:${(shippingCents / 100).toFixed(2)} ${quote.carrier || '待定'} ${quote.eta_days || ''}`].filter(Boolean).join(' | ');
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO orders (order_no,customer_name,customer_phone,customer_email,shipping_address,status,total_cents,note) VALUES (?,?,?,?,?,'pending',?,?)`)
       .bind(no, String(c.name), String(c.phone), String(c.email), [c.address, c.city, c.province, c.country, c.postal_code].filter(Boolean).join(', '), totalCents, noteBits || null),
@@ -420,6 +566,15 @@ async function performCheckout(env: Env, b: any) {
     env.DB.prepare(`DELETE FROM cart_items WHERE session_id = ?`).bind(sessionId),
   ]);
   const order = await env.DB.prepare(`SELECT id FROM orders WHERE order_no=?`).bind(no).first<any>();
+  // 运费落库 + 物流凭证预建（发货时中台补承运商/运单号，客户可自助查轨迹）。
+  const ordCols = (await tableInfo(env, 'orders')).map(c => c.name);
+  if (ordCols.includes('shipping_cents')) await env.DB.prepare(`UPDATE orders SET shipping_cents=? WHERE order_no=?`).bind(shippingCents, no).run();
+  try {
+    await env.DB.prepare(`INSERT INTO shipments (id,order_id,carrier,tracking_number,status) VALUES (?,?,?,NULL,'quoted')`)
+      .bind(rid(), String(order.id), `${quote.carrier || '待定'} · ${quote.service || '标准'} · 预计 ${quote.eta_days || '-'} 天`).run();
+    await env.DB.prepare(`INSERT INTO shipment_events (id,shipment_id,order_id,status,location,description) VALUES (?,?,?,?,?,?)`)
+      .bind(rid(), 'quote', String(order.id), 'quoted', String(c.country || ''), `运费报价 US$${(shippingCents / 100).toFixed(2)}，${quote.carrier || ''} ${quote.service || ''}，预计 ${quote.eta_days || '-'} 天`).run();
+  } catch { /* 物流表不可用时不影响下单 */ }
   // 支付框架：先落一条 pending 支付记录，接真实支付网关时替换 provider 即可。
   await env.DB.prepare(`INSERT INTO payments (id,order_id,provider,amount,currency,status) VALUES (?,?,?,?, 'USD','pending')`)
     .bind(rid(), String(order.id), String(b?.payment_method || 'bank_transfer'), totalCents / 100).run();
@@ -456,7 +611,10 @@ async function performCheckout(env: Env, b: any) {
   ]);
   return {
     ok: true as const, order_no: no, currency: 'USD' as const,
-    subtotal_usd: subtotalCents / 100, discount_usd: discountCents / 100, total_usd: totalCents / 100,
+    subtotal_usd: subtotalCents / 100, discount_usd: discountCents / 100,
+    shipping_usd: shippingCents / 100, total_usd: totalCents / 100,
+    shipping_quote: { carrier: quote.carrier, service: quote.service, eta_days: quote.eta_days, free_shipping: quote.free_shipping, zone: quote.zone },
+    tracking_url: `https://xyong.ccwu.cc/track?no=${encodeURIComponent(no)}&email=${encodeURIComponent(String(c.email))}`,
     payment_provider: 'manual_confirmation',
     payment_methods: ['bank_transfer', 'paypal'],
     payment_instructions: `Reply to the confirmation email for remittance details, quoting order ${no}.`,
@@ -784,6 +942,100 @@ async function procurementProof(env: Env) {
   return out;
 }
 
+// ================= 真实运营数据分析（全部取自 D1 业务表，无占位数据） =================
+async function analyticsData(env: Env, days: number) {
+  const win = Math.min(365, Math.max(1, Math.floor(days || 30)));
+  const since = `datetime('now','-${win} days')`;
+  const safeAll = async (sql: string, ...args: any[]) => { try { return (await env.DB.prepare(sql).bind(...args).all<any>()).results || []; } catch { return [] as any[]; } };
+  const safeOne = async (sql: string, ...args: any[]) => { try { return await env.DB.prepare(sql).bind(...args).first<any>(); } catch { return null; } };
+  const num = (v: any) => Number(v || 0);
+  const money = (v: any) => Math.round(num(v) * 100) / 100;
+
+  const ov = await safeOne(`SELECT COUNT(*) AS orders, SUM(total_cents) AS gmv_cents, AVG(total_cents) AS avg_cents FROM orders WHERE created_at >= ${since}`);
+  const paid = await safeOne(`SELECT COUNT(*) AS orders, SUM(total_cents) AS revenue_cents FROM orders WHERE created_at >= ${since} AND status IN ('processing','shipped','completed')`);
+  const allOrders = await safeOne(`SELECT COUNT(*) AS n FROM orders`);
+  const ordersByStatus = await safeAll(`SELECT status, COUNT(*) AS count, ROUND(SUM(total_cents)/100.0,2) AS revenue_usd FROM orders GROUP BY status ORDER BY count DESC`);
+  const payments = await safeAll(`SELECT status, COUNT(*) AS count, ROUND(SUM(amount),2) AS amount_usd FROM payments GROUP BY status`);
+  const shipments = await safeAll(`SELECT status, COUNT(*) AS count FROM shipments GROUP BY status`);
+  const categorySales = await safeAll(`SELECT c.slug AS category, p.sku, p.name, SUM(oi.quantity) AS units, ROUND(SUM(oi.line_total_cents)/100.0,2) AS revenue_usd, ROUND((SUM(oi.line_total_cents)-SUM(COALESCE(p.cost_cents,0)*oi.quantity))/100.0,2) AS gross_profit_usd FROM order_items oi JOIN products p ON p.id=oi.product_id LEFT JOIN categories c ON c.id=p.category_id JOIN orders o ON o.id=oi.order_id WHERE o.created_at >= ${since} GROUP BY p.id ORDER BY revenue_usd DESC`);
+  const acquisition = await safeAll(`SELECT COALESCE(source,'direct') AS source, COUNT(*) AS events, SUM(CASE WHEN event_type='purchase' THEN 1 ELSE 0 END) AS purchases, ROUND(SUM(value_usd),2) AS value_usd FROM acquisition_events WHERE created_at >= ${since} GROUP BY source ORDER BY events DESC`);
+  const inventory = await safeAll(`SELECT p.sku,p.name,c.slug AS category,i.on_hand,i.reserved,(i.on_hand-i.reserved) AS available_qty,p.price_cents,p.cost_cents,ROUND((p.price_cents-p.cost_cents)/100.0,2) AS unit_margin_usd FROM inventory i JOIN products p ON p.id=i.product_id LEFT JOIN categories c ON c.id=p.category_id ORDER BY available_qty ASC`);
+  const proc = await safeOne(`SELECT COUNT(*) AS po_count, SUM(quantity) AS units, ROUND(SUM(total_cost_usd),2) AS cost_usd FROM procurement_orders`);
+  const fulfil = await safeOne(`SELECT AVG((julianday(sh.shipped_at)-julianday(o.created_at))*24) AS avg_hours_to_ship, SUM(CASE WHEN sh.delivered_at IS NOT NULL THEN 1 ELSE 0 END) AS delivered FROM shipments sh JOIN orders o ON o.id=CAST(sh.order_id AS INTEGER)`);
+  const pendingShip = await safeOne(`SELECT COUNT(*) AS n FROM orders WHERE status IN ('pending','processing')`);
+  const cust = await safeOne(`SELECT COUNT(*) AS total FROM customers`);
+  const repeat = await safeAll(`SELECT customer_email, COUNT(*) AS orders FROM orders GROUP BY customer_email HAVING orders > 1`);
+  const support = await safeOne(`SELECT COUNT(*) AS tickets, SUM(CASE WHEN status='open' THEN 1 ELSE 0 END) AS open_count FROM support_tickets`);
+  const agent = await safeOne(`SELECT COUNT(*) AS runs FROM agent_runs`);
+  const openTasks = await safeOne(`SELECT COUNT(*) AS n, SUM(CASE WHEN priority='high' THEN 1 ELSE 0 END) AS high FROM agent_tasks WHERE status='open'`);
+  const daily = await safeAll(`SELECT substr(created_at,1,10) AS day, COUNT(*) AS orders, ROUND(SUM(total_cents)/100.0,2) AS revenue_usd FROM orders WHERE created_at >= ${since} GROUP BY day ORDER BY day DESC LIMIT 30`);
+  const paidPayments = Number((payments as any[]).find(x => x.status === 'paid')?.count || 0);
+
+  return {
+    ok: true, real_data: true, currency: 'USD', window_days: win, generated_at: new Date().toISOString(),
+    source_tables: ['orders','order_items','payments','shipments','inventory','products','categories','acquisition_events','customers','procurement_orders','support_tickets','agent_tasks','agent_runs'],
+    overview: {
+      gmv_usd: money(num(ov?.gmv_cents) / 100), recognized_revenue_usd: money(num(paid?.revenue_cents) / 100),
+      orders_in_window: num(ov?.orders), orders_all_time: num(allOrders?.n), recognized_orders: num(paid?.orders),
+      aov_usd: money(num(ov?.avg_cents) / 100), payment_success_rate: num(ov?.orders) ? money(paidPayments / num(ov?.orders) * 100) : 0,
+      avg_fulfilment_hours: money(fulfil?.avg_hours_to_ship), pending_shipment_orders: num(pendingShip?.n),
+      delivered_orders: num(fulfil?.delivered), customers: num(cust?.total), repeat_customers: (repeat as any[]).length,
+      repeat_rate_pct: num(cust?.total) ? money((repeat as any[]).length / num(cust?.total) * 100) : 0,
+    },
+    orders_by_status: ordersByStatus, payments_by_status: payments, shipments_by_status: shipments,
+    category_sales: categorySales, acquisition, inventory, daily_revenue: daily,
+    procurement: { purchase_orders: num(proc?.po_count), units: num(proc?.units), cost_usd: money(proc?.cost_usd) },
+    support: { tickets: num(support?.tickets), open: num(support?.open_count) },
+    agent: { open_tasks: num(openTasks?.n), high_priority: num(openTasks?.high), executed_runs: num(agent?.runs) },
+    low_stock: (inventory as any[]).filter(x => Number(x.available_qty) <= 10).map(x => ({ sku: x.sku, available_qty: Number(x.available_qty) })),
+  };
+}
+
+// Agent 审查后下达执行：仅白名单动作，全部落库可审计，绝不碰资金与支付确认。
+async function executeAgentAction(env: Env, task: any, acc: Access) {
+  const type = String(task.task_type || '');
+  const payload = (() => { try { return JSON.parse(String(task.payload_json || '{}')); } catch { return {}; } })();
+  let action = ''; let detail = ''; let result = 'executed';
+  if (type === 'content_batch') {
+    action = 'content_draft_batch';
+    const cats = payload.categories || ['coffee','tea','truffle','essential-oil'];
+    let made = 0;
+    for (const c of cats) {
+      try {
+        await env.DB.prepare(`INSERT INTO content_items (id,channel,title,body,status,ai_generated) VALUES (?,?,?,?,'draft',1)`)
+          .bind(rid(), 'blog', `【AI 草案】${c} 产地故事与选购指南`, `由运营者 ${acc.name} 批准执行的 ${c} 品类内容草案，需人工润色后发布。`).run();
+        made++;
+      } catch {}
+    }
+    detail = `生成 ${made} 条内容草案（draft，不自动发布）`;
+  } else if (type === 'lead_followup') {
+    action = 'lead_followup_draft';
+    const n = Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM leads WHERE stage IN ('new','warm')`).first<any>())?.n || 0);
+    try { await env.DB.prepare(`INSERT INTO content_items (id,channel,title,body,status,ai_generated) VALUES (?,?,?,?,'draft',1)`).bind(rid(), 'email', `【AI 草案】${n} 位潜客跟进邮件`, `由运营者 ${acc.name} 批准生成的跟进草稿，发送前需人工确认。`).run(); } catch {}
+    detail = `生成 ${n} 位潜客的跟进草稿（未发送）`;
+  } else if (type === 'inventory_alert') {
+    action = 'restock_draft';
+    const skus = (payload.items || []).map((x: any) => x.sku).filter(Boolean);
+    detail = `生成补货建议草案：${skus.join(', ') || '按当前库存复核'}（AI 不直接下采购单，需 owner 在采购模块确认）`;
+  } else if (type === 'shipping_reminder') {
+    action = 'shipping_reminder';
+    const n = Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM orders WHERE status IN ('pending','processing')`).first<any>())?.n || 0);
+    detail = `已汇总 ${n} 笔待发货订单，交运营者安排发货`;
+  } else if (type === 'support_backlog') {
+    action = 'support_backlog_summary';
+    const n = Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM support_tickets WHERE status='open'`).first<any>())?.n || 0);
+    detail = `已汇总 ${n} 条待处理客服工单`;
+  } else {
+    result = 'no_action'; action = 'unsupported'; detail = `任务类型 ${type} 不在执行白名单内，仅记录`;
+  }
+  await env.DB.prepare(`INSERT INTO agent_runs (id,task_id,action,actor,result,detail) VALUES (?,?,?,?,?,?)`)
+    .bind(rid(), String(task.id), action, acc.name, result, detail).run();
+  if (result === 'executed') {
+    await env.DB.prepare(`UPDATE agent_tasks SET status='completed',completed_at=CURRENT_TIMESTAMP WHERE id=?`).bind(task.id).run();
+  }
+  return { action, result, detail, task_id: task.id };
+}
+
 export default {
   async scheduled(_event: ScheduledEvent, env: Env, _ctx: ExecutionContext) {
     await runGrowthAgent(env);
@@ -796,6 +1048,21 @@ export default {
     if (!catalogSeeded) await ensureCatalog(env);
     if (!hygieneDone) await cleanupTestOrders(env);
     if (!procurementSeeded) await ensureProcurement(env);
+    if (!opsPlatformSeeded) await ensureOpsPlatform(env);
+
+    // 一次性访问码引导：密钥由 Worker 运行时生成（不进仓库），消费一次后永久关闭。
+    if (url.pathname === '/api/ops/access/bootstrap' && request.method === 'GET') {
+      if ((await getSetting(env, 'access_bootstrap_consumed')) === '1') return json({ error: 'Bootstrap already consumed' }, 410, origin);
+      if (url.searchParams.get('key') !== BOOTSTRAP_SECRET) return json({ error: 'Invalid bootstrap key' }, 403, origin);
+      const { results } = await env.DB.prepare(`SELECT name,role,token,created_at FROM access_keys ORDER BY created_at`).all<any>();
+      await setSetting(env, 'access_bootstrap_consumed', '1');
+      await audit(env, { name: 'system-bootstrap', role: 'owner', keyId: 'system' }, 'BOOTSTRAP', url.pathname, 'access keys delivered once');
+      return json({ ok: true, once: true, policy: 'owner=审查下达 / agent=自动化提案 / viewer=只读', keys: results }, 200, origin);
+    }
+
+    // 统一权限网关（先于所有中台路由）
+    const gate = await opsGate(request, env, url);
+    if (gate) return gate;
 
     // Private R2-backed media gateway. Objects remain private in R2.
     if (url.pathname.startsWith('/media/')) {
@@ -810,7 +1077,7 @@ export default {
       return new Response(obj.body, {headers});
     }
 
-    if (url.pathname === '/api/health') return json({ ok: true, service: 'xyong-commerce-api', version: '3.5.0', catalog: 'four-categories', data_source: 'product-catalog.csv', ...(await hygieneProof(env)), procurement: await procurementProof(env) }, 200, origin);
+    if (url.pathname === '/api/health') return json({ ok: true, service: 'xyong-commerce-api', version: '4.0.0', catalog: 'four-categories', data_source: 'product-catalog.csv', ...(await hygieneProof(env)), procurement: await procurementProof(env), ops_platform: await opsPlatformProof(env) }, 200, origin);
 
     // ================= 手机端实地采集页 =================
     if (url.pathname === '/field' || url.pathname === '/field/') {
@@ -977,6 +1244,55 @@ export default {
       const result = await performCheckout(env, b);
       if ('error' in result) return json({ error: result.error }, result.status, origin);
       return json(result, 201, origin);
+    }
+
+    // ---------- 物流配送：运费 / 时效 / 渠道报价（客户下单前可查） ----------
+    if (url.pathname === '/api/shipping/quote' && request.method === 'GET') {
+      const country = String(url.searchParams.get('country') || 'US');
+      const weight = Math.max(0.1, Number(url.searchParams.get('weight_kg') || 0.5));
+      const subtotal = Math.max(0, Number(url.searchParams.get('subtotal_usd') || 0));
+      const q = await shippingQuote(env, country, weight, Math.round(subtotal * 100));
+      return json({ ok: true, currency: 'USD', quote: q }, 200, origin);
+    }
+
+    // ---------- 客户自助查单：订单号 + 邮箱双因子，返回支付/发货/轨迹 ----------
+    if (url.pathname === '/api/orders/track' && request.method === 'GET') {
+      const no = String(url.searchParams.get('no') || '').trim();
+      const email = String(url.searchParams.get('email') || '').trim().toLowerCase();
+      if (!no || !email) return json({ error: 'order no and email required' }, 400, origin);
+      const o = await env.DB.prepare(
+        `SELECT o.id,o.order_no,o.status,o.total_cents,ROUND(o.total_cents/100.0,2) AS total_usd,o.shipping_address,o.created_at,o.note,
+                p.status AS payment_status,p.provider AS payment_provider,
+                sh.carrier,sh.tracking_number,sh.status AS shipment_status,sh.shipped_at,sh.delivered_at
+           FROM orders o LEFT JOIN payments p ON CAST(p.order_id AS INTEGER)=o.id
+           LEFT JOIN shipments sh ON CAST(sh.order_id AS INTEGER)=o.id
+          WHERE o.order_no=? AND LOWER(o.customer_email)=? LIMIT 1`
+      ).bind(no, email).first<any>();
+      if (!o) return json({ error: '订单不存在或邮箱不匹配' }, 404, origin);
+      const items = await env.DB.prepare(`SELECT oi.quantity,pr.name,ROUND(oi.unit_price_cents/100.0,2) AS unit_usd FROM order_items oi JOIN products pr ON pr.id=oi.product_id WHERE oi.order_id=?`).bind(o.id).all<any>();
+      const events = await env.DB.prepare(`SELECT status,location,description,created_at FROM shipment_events WHERE order_id=? ORDER BY created_at`).bind(String(o.id)).all<any>().catch(() => ({ results: [] as any[] }));
+      return json({ ok: true, currency: 'USD', order: { ...o, items: items.results }, timeline: events.results, support_url: `https://xyong.ccwu.cc/support?no=${encodeURIComponent(no)}&email=${encodeURIComponent(email)}` }, 200, origin);
+    }
+
+    // ---------- 客户支持：提交工单 / 查询自己的工单 ----------
+    if (url.pathname === '/api/support/tickets' && request.method === 'POST') {
+      const b = await body(request);
+      const email = String(b?.email || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: '请输入有效邮箱' }, 400, origin);
+      if (!b?.message) return json({ error: '请填写问题描述' }, 400, origin);
+      const d = new Date();
+      const stamp = `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`;
+      const no = `TKT-${stamp}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      await env.DB.prepare(`INSERT INTO support_tickets (id,ticket_no,order_no,email,name,topic,message) VALUES (?,?,?,?,?,?,?)`)
+        .bind(rid(), no, String(b?.order_no || '').trim() || null, email, String(b?.name || ''), String(b?.topic || 'general'), String(b.message).slice(0, 4000)).run();
+      await notifyOwner(env, `新客服工单 ${no}`, [`邮箱：${email}`, `主题：${b?.topic || 'general'}`, `内容：${String(b.message).slice(0, 200)}`]).catch(() => {});
+      return json({ ok: true, ticket_no: no, status: 'open' }, 201, origin);
+    }
+    if (url.pathname === '/api/support/tickets' && request.method === 'GET') {
+      const email = String(url.searchParams.get('email') || '').trim().toLowerCase();
+      if (!email) return json({ error: 'email required' }, 400, origin);
+      const { results } = await env.DB.prepare(`SELECT ticket_no,order_no,topic,message,status,reply,created_at,updated_at FROM support_tickets WHERE LOWER(email)=? ORDER BY created_at DESC LIMIT 50`).bind(email).all<any>();
+      return json({ ok: true, tickets: results }, 200, origin);
     }
 
     if (url.pathname === '/api/coupons/validate' && request.method === 'POST') {
@@ -1695,6 +2011,127 @@ export default {
       return json({ ok: true }, 200, origin);
     }
 
+    // ================= 权限管理（仅 owner） =================
+    if (url.pathname === '/api/ops/access' && request.method === 'GET') {
+      const acc = await resolveAccess(request, env);
+      const { results } = await env.DB.prepare(`SELECT id,name,role,active,created_at,last_used_at,token FROM access_keys ORDER BY created_at`).all<any>();
+      return json({
+        ok: true, current_role: acc?.role, current_actor: acc?.name,
+        policy: 'owner=审查并下达执行 / agent=自动化提案与只读 / viewer=只读审阅；支付确认、退款、删除证据永不自动化',
+        matrix: [
+          { role: 'owner', read: true, write: true, approve: true, execute: true, manage_keys: true },
+          { role: 'agent', read: true, write: false, approve: false, execute: false, propose: true },
+          { role: 'viewer', read: true, write: false, approve: false, execute: false, propose: false },
+        ],
+        keys: (results || []).map((k: any) => ({ id: k.id, name: k.name, role: k.role, active: Number(k.active), masked: String(k.token).slice(0, 16) + '…', created_at: k.created_at, last_used_at: k.last_used_at })),
+      }, 200, origin);
+    }
+    if (url.pathname === '/api/ops/access/keys' && request.method === 'POST') {
+      const b = await body(request);
+      if (b?.id && b?.active === false) {
+        await env.DB.prepare(`UPDATE access_keys SET active=0 WHERE id=?`).bind(String(b.id)).run();
+        return json({ ok: true, revoked: b.id }, 200, origin);
+      }
+      const role = String(b?.role || 'viewer');
+      if (!['owner', 'agent', 'viewer'].includes(role)) return json({ error: 'Invalid role' }, 400, origin);
+      const token = `XYONG-${role.toUpperCase()}-${crypto.randomUUID().replace(/-/g, '').slice(0, 20).toUpperCase()}`;
+      const id = rid(); const name = String(b?.name || `${role} 密钥`);
+      await env.DB.prepare(`INSERT INTO access_keys (id,name,token,role) VALUES (?,?,?,?)`).bind(id, name, token, role).run();
+      return json({ ok: true, id, name, role, token, note: '仅本次返回明文，请妥善保存' }, 201, origin);
+    }
+    if (url.pathname === '/api/ops/audit' && request.method === 'GET') {
+      const { results } = await env.DB.prepare(`SELECT * FROM audit_log ORDER BY created_at DESC LIMIT 200`).all<any>();
+      return json({ ok: true, logs: results }, 200, origin);
+    }
+
+    // ================= 真实运营数据 / 分析数据 =================
+    if (url.pathname === '/api/ops/analytics' && request.method === 'GET') {
+      const days = Number(url.searchParams.get('days') || 30);
+      return json(await analyticsData(env, days), 200, origin);
+    }
+    if (url.pathname === '/api/ops/analytics/export' && request.method === 'GET') {
+      const a: any = await analyticsData(env, Number(url.searchParams.get('days') || 30));
+      const lines = [['metric', 'value'], ['window_days', a.window_days], ['gmv_usd', a.overview.gmv_usd], ['recognized_revenue_usd', a.overview.recognized_revenue_usd], ['orders_in_window', a.overview.orders_in_window], ['aov_usd', a.overview.aov_usd], ['customers', a.overview.customers], ['repeat_rate_pct', a.overview.repeat_rate_pct], []];
+      lines.push(['category', 'sku', 'units', 'revenue_usd']);
+      for (const c of a.category_sales) lines.push([String(c.category), String(c.sku), String(c.units), String(c.revenue_usd)]);
+      lines.push([], ['day', 'orders', 'revenue_usd']);
+      for (const d of a.daily_revenue) lines.push([String(d.day), String(d.orders), String(d.revenue_usd)]);
+      const csv = '\uFEFF' + lines.map(r => (r as string[]).map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+      return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'access-control-allow-origin': origin, 'content-disposition': 'attachment; filename="xyong-analytics.csv"' } });
+    }
+
+    // ================= 物流配送台账与轨迹 =================
+    if (url.pathname === '/api/ops/shipments' && request.method === 'GET') {
+      const sh = await env.DB.prepare(`SELECT sh.*,o.order_no,o.customer_email,o.status AS order_status,ROUND(o.total_cents/100.0,2) AS total_usd FROM shipments sh LEFT JOIN orders o ON o.id=CAST(sh.order_id AS INTEGER) ORDER BY sh.created_at DESC LIMIT 200`).all<any>().catch(() => ({ results: [] as any[] }));
+      const ev = await env.DB.prepare(`SELECT * FROM shipment_events ORDER BY created_at DESC LIMIT 300`).all<any>().catch(() => ({ results: [] as any[] }));
+      const rates = await env.DB.prepare(`SELECT * FROM shipping_rates ORDER BY base_cents`).all<any>().catch(() => ({ results: [] as any[] }));
+      const pending = await env.DB.prepare(`SELECT id,order_no,customer_name,customer_email,shipping_address,status,ROUND(total_cents/100.0,2) AS total_usd,created_at FROM orders WHERE status IN ('pending','processing') ORDER BY id DESC LIMIT 100`).all<any>();
+      return json({ ok: true, currency: 'USD', shipments: sh.results, events: ev.results, rates: rates.results, pending_orders: pending.results }, 200, origin);
+    }
+    if (url.pathname === '/api/ops/shipments/events' && request.method === 'POST') {
+      const b = await body(request);
+      const orderId = String(b?.order_id || '');
+      const status = String(b?.status || 'in_transit');
+      if (!orderId) return json({ error: 'order_id required' }, 400, origin);
+      await env.DB.prepare(`INSERT INTO shipment_events (id,shipment_id,order_id,status,location,description) VALUES (?,?,?,?,?,?)`)
+        .bind(rid(), String(b?.shipment_id || ''), orderId, status, String(b?.location || ''), String(b?.description || '')).run();
+      if (b?.carrier || b?.tracking_number || b?.update_shipment) {
+        const cur = await env.DB.prepare(`SELECT id FROM shipments WHERE order_id=?`).bind(orderId).first<any>();
+        if (cur) {
+          await env.DB.prepare(`UPDATE shipments SET carrier=COALESCE(?,carrier),tracking_number=COALESCE(?,tracking_number),status=?,shipped_at=COALESCE(shipped_at,CASE WHEN ? IN ('shipped','in_transit') THEN datetime('now') END),delivered_at=CASE WHEN ?='delivered' THEN datetime('now') ELSE delivered_at END WHERE id=?`)
+            .bind(b?.carrier || null, b?.tracking_number || null, status, status, status, cur.id).run();
+        }
+      }
+      return json({ ok: true, order_id: orderId, status }, 201, origin);
+    }
+
+    // ================= 客服支持工单 =================
+    if (url.pathname === '/api/ops/support' && request.method === 'GET') {
+      const { results } = await env.DB.prepare(`SELECT * FROM support_tickets ORDER BY created_at DESC LIMIT 200`).all<any>();
+      const stats = await env.DB.prepare(`SELECT status,COUNT(*) AS count FROM support_tickets GROUP BY status`).all<any>();
+      return json({ ok: true, tickets: results, stats: stats.results }, 200, origin);
+    }
+    const supportPatch = url.pathname.match(/^\/api\/ops\/support\/([^/]+)$/);
+    if (supportPatch && request.method === 'PATCH') {
+      const b = await body(request);
+      const status = String(b?.status || 'replied');
+      if (!['open', 'replied', 'closed'].includes(status)) return json({ error: 'Invalid status' }, 400, origin);
+      await env.DB.prepare(`UPDATE support_tickets SET status=?,reply=?,updated_at=CURRENT_TIMESTAMP WHERE id=? OR ticket_no=?`)
+        .bind(status, String(b?.reply || ''), supportPatch[1], supportPatch[1]).run();
+      const t = await env.DB.prepare(`SELECT email,ticket_no FROM support_tickets WHERE id=? OR ticket_no=?`).bind(supportPatch[1], supportPatch[1]).first<any>();
+      if (b?.reply && t?.email) await sendMail(env, String(t.email), `工单回复 ${t.ticket_no} · XYONG 云南精品园`, [String(b.reply), '', '如需继续沟通，直接回复本邮件或到 xyong.ccwu.cc/support 提交新工单。']);
+      return json({ ok: true, status }, 200, origin);
+    }
+
+    // ================= Agent 审查 → 下达执行 =================
+    if (url.pathname === '/api/ops/agent/execute' && request.method === 'POST') {
+      const b = await body(request);
+      const acc = await resolveAccess(request, env);
+      const task = await env.DB.prepare(`SELECT * FROM agent_tasks WHERE id=?`).bind(String(b?.task_id || '')).first<any>();
+      if (!task) return json({ error: '任务不存在' }, 404, origin);
+      if (String(task.status) !== 'approved') return json({ error: '任务必须先由 owner 批准（approved）', status: task.status }, 409, origin);
+      const execution = await executeAgentAction(env, task, acc!);
+      await audit(env, acc!, 'EXECUTE', url.pathname, `${execution.action}:${task.id}`);
+      return json({ ok: true, execution, policy: '执行结果已落库并写入审计日志' }, 200, origin);
+    }
+    if (url.pathname === '/api/ops/agent/runs' && request.method === 'GET') {
+      const { results } = await env.DB.prepare(`SELECT * FROM agent_runs ORDER BY created_at DESC LIMIT 100`).all<any>();
+      return json({ ok: true, runs: results }, 200, origin);
+    }
+
+    // ================= 自动化 Agent 通道（agent / owner） =================
+    if (url.pathname === '/api/agent/status' && request.method === 'GET') {
+      const acc = await resolveAccess(request, env);
+      const a: any = await analyticsData(env, 30);
+      return json({ ok: true, service: 'xyong-agent-channel', role: acc?.role, policy: 'Level 0 读 / Level 1 草案 / Level 2 审批后执行 / Level 3 永不自动', snapshot: a.overview, open_tasks: a.agent, data_source: 'D1 real data' }, 200, origin);
+    }
+    if (url.pathname === '/api/agent/propose' && request.method === 'POST') {
+      const b = await body(request);
+      if (!b?.title || !b?.recommendation) return json({ error: 'title / recommendation required' }, 400, origin);
+      const id = await createAgentTask(env, String(b?.agent_name || 'External Agent'), String(b?.task_type || 'custom'), ['low', 'normal', 'high'].includes(String(b?.priority)) ? String(b.priority) : 'normal', String(b.title).slice(0, 200), String(b.recommendation).slice(0, 1000), b?.payload || {});
+      return json({ ok: true, task_id: id, status: 'open', requires_approval: true, note: '仅提案，等待 owner 在中台批准后执行' }, 201, origin);
+    }
+
     if (url.pathname === '/api/ops/diagnostics' && request.method === 'GET') {
       if (!await authorized(request, env)) return json({ error: 'Unauthorized' }, 401, origin);
       try {
@@ -1703,7 +2140,9 @@ export default {
         ).all<{name: string}>();
         const r2Result = await env.ASSETS.list({ limit: 1 });
         return json({
-          ok: true, version: '3.5.0', mode: 'read_only', checked_at: new Date().toISOString(),
+          ok: true, version: '4.0.0', mode: 'read_only', checked_at: new Date().toISOString(),
+          role: (await resolveAccess(request, env))?.role,
+          access: await opsPlatformProof(env),
           d1: { connected: true, database: 'xyong-db', table_count: tableResult.results.length, tables: tableResult.results.map(row => row.name) },
           r2: { connected: true, bucket: 'xyong-media', has_objects: r2Result.objects.length > 0, listing_truncated: r2Result.truncated }
         }, 200, origin);
