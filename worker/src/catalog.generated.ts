@@ -57,6 +57,31 @@ export const SEED_PRODUCTS: CatalogProduct[] = [
     "rev": "417809b6e4"
   },
   {
+    "sku": "TEA-LC-001",
+    "name": "云南古树茶",
+    "name_en": "Yunnan Ancient Tree Tea",
+    "category": "tea",
+    "origin": "",
+    "origin_en": "",
+    "altitude": "",
+    "unit": "份",
+    "weight": "",
+    "price_cents": 3900,
+    "cost_cents": 1900,
+    "on_hand": 40,
+    "status": "published",
+    "description": "一杯山野的自然之味（广告设计文案）。产地、品类、等级、规格等采购数据待补充；实拍照片已可用，检测报告待上传。",
+    "description_en": "Pure Flavor. Ancient Roots. Origin, grade and specification sourcing data to be supplied; real photos available, lab report pending.",
+    "selling_points": "PLACEHOLDER_ALL|采购数据待补充|实拍照片可用",
+    "cover_url": "https://xyong.ccwu.cc/assets/product-tea.jpg",
+    "gallery": [
+      "https://xyong.ccwu.cc/assets/product-tea.jpg",
+      "https://xyong.ccwu.cc/assets/region-tea.webp"
+    ],
+    "data_status": "placeholder_sourcing",
+    "rev": "0f9f12a5d2"
+  },
+  {
     "sku": "TRU-001-100g",
     "name": "云南黑松露",
     "name_en": "Yunnan Black Truffle",
@@ -82,31 +107,6 @@ export const SEED_PRODUCTS: CatalogProduct[] = [
     ],
     "data_status": "real_creative",
     "rev": "c09556de93"
-  },
-  {
-    "sku": "TEA-LC-001",
-    "name": "云南古树茶",
-    "name_en": "Yunnan Ancient Tree Tea",
-    "category": "tea",
-    "origin": "",
-    "origin_en": "",
-    "altitude": "",
-    "unit": "份",
-    "weight": "",
-    "price_cents": 3900,
-    "cost_cents": 1900,
-    "on_hand": 40,
-    "status": "published",
-    "description": "一杯山野的自然之味（广告设计文案）。产地、品类、等级、规格等采购数据待补充；实拍照片已可用，检测报告待上传。",
-    "description_en": "Pure Flavor. Ancient Roots. Origin, grade and specification sourcing data to be supplied; real photos available, lab report pending.",
-    "selling_points": "PLACEHOLDER_ALL|采购数据待补充|实拍照片可用",
-    "cover_url": "https://xyong.ccwu.cc/assets/product-tea.jpg",
-    "gallery": [
-      "https://xyong.ccwu.cc/assets/product-tea.jpg",
-      "https://xyong.ccwu.cc/assets/region-tea.webp"
-    ],
-    "data_status": "placeholder_sourcing",
-    "rev": "0f9f12a5d2"
   },
   {
     "sku": "SKU-1793888955283",

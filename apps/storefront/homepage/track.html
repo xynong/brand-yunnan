@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>订单查询与物流轨迹 · XYONG 云南精品园</title>
+<meta name="robots" content="noindex,nofollow"/>
+<style>
+:root{--brand:#0f6b52;--line:#e4e8ee;--muted:#6b7785;--ink:#17202a}
+*{box-sizing:border-box}body{margin:0;background:#f6f7f9;color:var(--ink);font:14px/1.65 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+header{background:#fff;border-bottom:1px solid var(--line);padding:14px 22px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header .b{font-weight:700;font-size:18px}header .b em{font-style:normal;color:var(--brand);font-size:12px;margin-left:6px}header .sp{flex:1}
+a{color:var(--brand);text-decoration:none}.wrap{max-width:900px;margin:0 auto;padding:24px 20px 60px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-bottom:16px}
+h1{font-size:21px;margin:0 0 4px}h2{font-size:15px;margin:0 0 12px}p.note{color:var(--muted);font-size:12.5px;margin:4px 0}
+input,button{font:inherit}input{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px}
+button{padding:9px 18px;border:1px solid var(--brand);background:var(--brand);color:#fff;border-radius:8px;cursor:pointer}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.row>div{flex:1;min-width:190px}
+label{display:block;font-size:12px;color:var(--muted);margin:0 0 5px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:14px 0}
+.kpi{background:#fafbfc;border:1px solid var(--line);border-radius:10px;padding:12px}.kpi .k{font-size:12px;color:var(--muted)}.kpi .v{font-size:19px;font-weight:700;margin-top:3px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:12px;background:#fafbfc}
+.badge{display:inline-block;padding:2px 9px;border-radius:12px;background:#e8f4ef;color:var(--brand);font-size:11.5px}
+.tl{border-left:2px solid var(--line);margin-left:8px;padding-left:18px}.tl .it{position:relative;margin-bottom:14px}.tl .it:before{content:"";position:absolute;left:-23px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--brand)}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}.err{color:#b42318}.ok{color:#067647}
+</style></head>
+<body>
+<header><div class="b">XYONG <em>云南精品园</em></div><span class="sp"></span><a href="/">品牌首页</a><a href="/shop/">在线商城 ↗</a><a href="/support">客服支持</a></header>
+<div class="wrap">
+ <div class="card">
+  <h1>订单查询与物流轨迹</h1>
+  <p class="note">输入订单号与下单邮箱，查看支付状态、承运商、运单号与全程轨迹。数据来自网站后端实时业务表。</p>
+  <div class="row" style="margin-top:16px">
+   <div><label>订单号</label><input id="no" placeholder="XY-20261219-XXXX"/></div>
+   <div><label>下单邮箱</label><input id="email" placeholder="you@example.com"/></div>
+   <div style="flex:0 0 auto"><button id="go">查询订单</button></div>
+  </div>
+  <p id="msg" class="note"></p>
+ </div>
+ <div id="out"></div>
+ <p class="note" style="text-align:center;margin-top:24px">需要帮助？<a href="/support">提交客服工单</a> · <a href="/shop/">继续选购</a></p>
+</div>
+<script>
+const API='https://apixyong.ccwu.cc';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const usd=n=>'US$'+Number(n||0).toFixed(2);
+function qs(k){return new URLSearchParams(location.search).get(k)||''}
+async function load(){
+ $('msg').textContent='查询中…';$('out').innerHTML='';
+ const no=$('no').value.trim(),email=$('email').value.trim();
+ if(!no||!email){$('msg').innerHTML='<span class="err">请填写订单号与邮箱</span>';return}
+ try{
+  const r=await fetch(API+'/api/orders/track?no='+encodeURIComponent(no)+'&email='+encodeURIComponent(email));
+  const d=await r.json();if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
+  const o=d.order;
+  $('msg').innerHTML='<span class="ok">✓ 已找到订单</span>';
+  $('out').innerHTML=
+   '<div class="card"><h2>订单 '+esc(o.order_no)+'</h2>'+
+   '<div class="kpis">'+
+    '<div class="kpi"><div class="k">订单状态</div><div class="v"><span class="badge">'+esc(o.status)+'</span></div></div>'+
+    '<div class="kpi"><div class="k">支付状态</div><div class="v"><span class="badge">'+esc(o.payment_status||'pending')+'</span></div></div>'+
+    '<div class="kpi"><div class="k">订单金额</div><div class="v">'+usd(o.total_usd)+'</div></div>'+
+    '<div class="kpi"><div class="k">下单时间</div><div class="v" style="font-size:13px">'+esc(o.created_at)+'</div></div>'+
+   '</div>'+
+   '<p class="note">支付方式：'+esc(o.payment_provider||'银行转账 / PayPal 人工确认')+' · 收货地址：'+esc(o.shipping_address||'—')+'</p></div>'+
+   '<div class="card"><h2>商品清单</h2><table><thead><tr><th>商品</th><th>数量</th><th>单价</th></tr></thead><tbody>'+
+    (o.items||[]).map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+x.quantity+'</td><td>'+usd(x.unit_usd)+'</td></tr>').join('')+'</tbody></table></div>'+
+   '<div class="card"><h2>物流配送</h2>'+
+    '<div class="kpis">'+
+     '<div class="kpi"><div class="k">承运商 / 服务</div><div class="v" style="font-size:13px">'+esc(o.carrier||'待安排')+'</div></div>'+
+     '<div class="kpi"><div class="k">运单号</div><div class="v" style="font-size:14px"><span class="mono">'+esc(o.tracking_number||'发货后提供')+'</span></div></div>'+
+     '<div class="kpi"><div class="k">发货状态</div><div class="v"><span class="badge">'+esc(o.shipment_status||'quoted')+'</span></div></div>'+
+     '<div class="kpi"><div class="k">发货 / 妥投</div><div class="v" style="font-size:12px">'+esc(o.shipped_at||'—')+' / '+esc(o.delivered_at||'—')+'</div></div>'+
+    '</div><p class="note">运费与时效由后端按收货国家自动计算并计入订单；发货后承运商与运单号会邮件通知你。</p></div>'+
+   '<div class="card"><h2>物流轨迹</h2><div class="tl">'+
+    (d.timeline||[]).map(x=>'<div class="it"><span class="badge">'+esc(x.status)+'</span> <span class="note">'+esc(x.created_at)+' · '+esc(x.location||'')+'</span><div>'+esc(x.description)+'</div></div>').join('')+
+    (!d.timeline||!d.timeline.length?'<p class="note">暂无轨迹更新</p>':'')+'</div>'+
+    '<p class="note" style="margin-top:14px"><a href="'+esc(d.support_url)+'">就此订单联系客服 →</a></p></div>';
+ }catch(e){$('msg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}
+}
+$('go').onclick=load;
+$('no').value=qs('no');$('email').value=qs('email');
+if($('no').value&&$('email').value)load();
+</script>
+</body></html>

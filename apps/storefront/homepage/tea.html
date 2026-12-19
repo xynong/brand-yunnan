@@ -40,7 +40,7 @@
   <!-- ── SHOP HERO ───────────────────────────────────────── -->
   <section class="shop-hero" id="top">
     <div class="shop-media">
-      <img src="assets/region-tea.webp" alt="云南高山古茶园，云雾漫过茶山" fetchpriority="high">
+      <img src="assets/region-tea.webp" alt="云南高山古茶园，云雾漫过茶山" fetchpriority="high" data-photo-sku='TEA-LC-001' data-photo-index='1'>
     </div>
     <div class="shop-scrim" aria-hidden="true"></div>
     <div class="shop-copy">
@@ -107,7 +107,7 @@
         <!-- 云蔓 · 哀牢山古树茶 -->
         <article class="card reveal">
           <a class="card-visual tone-tea" href="index.html#letter" aria-label="云蔓古树茶 · 咨询下单">
-            <img src="assets/product-tea.jpg" alt="清晨古茶树上哈尼族采茶人">
+            <img src="assets/product-tea.jpg" alt="清晨古茶树上哈尼族采茶人" data-photo-sku='TEA-LC-001' data-photo-index='0'>
           </a>
           <div class="card-body">
             <p class="card-en">YUNMAN · AILAO MOUNTAIN</p>
@@ -212,6 +212,13 @@
 </main>
 
 <!-- ── FOOTER ─────────────────────────────────────────── -->
+<section class='photo-sync' style='max-width:1100px;margin:36px auto;padding:0 20px'>
+<style>.photo-sync .pg-item{display:block;border:1px solid #e4e8ee;border-radius:10px;overflow:hidden;background:#fff;text-decoration:none;color:#17202a}.photo-sync .pg-item img{width:100%;height:140px;object-fit:cover;display:block}.photo-sync .pg-item span{display:block;font-size:11px;color:#6b7785;padding:6px 9px}</style>
+<h3 style='font-size:17px;margin:0 0 4px'>产品实拍 · 自动同步</h3>
+<p data-photo-meta style='font-size:12px;color:#6b7785;margin:0 0 12px'></p>
+<div class='photo-gallery' data-photo-gallery='TEA-LC-001' style='display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px'></div>
+</section>
+<script src='photo-sync.js?v=1'></script>
 <footer class="site-footer">
   <div class="wrap">
     <div class="footer-top">

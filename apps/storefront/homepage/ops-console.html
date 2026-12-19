@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>XYONG 运营控制台 · 数据驱动运营</title>
+<meta name="robots" content="noindex,nofollow"/>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#17202a;--muted:#6b7785;--line:#e4e8ee;--brand:#0f6b52;--brand2:#e8f4ef;--warn:#b45309;--danger:#b42318;--ok:#067647}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+a{color:var(--brand);text-decoration:none}button,input,select,textarea{font:inherit}
+header{background:#fff;border-bottom:1px solid var(--line);padding:14px 22px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+header .brand{font-size:19px;font-weight:700;letter-spacing:.5px}header .brand em{font-style:normal;color:var(--brand);font-size:13px;margin-left:6px}
+header .sp{flex:1}header .meta{color:var(--muted);font-size:12px}
+.wrap{max-width:1360px;margin:0 auto;padding:20px 22px 60px}
+.login{max-width:420px;margin:12vh auto;background:#fff;border:1px solid var(--line);border-radius:14px;padding:30px;box-shadow:0 8px 30px rgba(16,32,48,.06)}
+.login h1{font-size:20px;margin:0 0 6px}.login p{color:var(--muted);font-size:13px;margin:0 0 20px}
+input,select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+textarea{min-height:80px;resize:vertical}label{display:block;font-size:12px;color:var(--muted);margin:10px 0 5px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px;border:1px solid var(--brand);background:var(--brand);color:#fff;border-radius:8px;cursor:pointer;white-space:nowrap}
+.btn.ghost{background:#fff;color:var(--brand)}.btn.sm{padding:5px 10px;font-size:12px}.btn.gray{background:#fff;color:var(--muted);border-color:var(--line)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+nav.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
+nav.tabs button{border:1px solid var(--line);background:#fff;color:var(--muted);padding:7px 13px;border-radius:20px;cursor:pointer}
+nav.tabs button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi .k{font-size:12px;color:var(--muted)}.kpi .v{font-size:24px;font-weight:700;margin-top:4px;letter-spacing:-.5px}.kpi .s{font-size:11px;color:var(--muted);margin-top:2px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+.panel h2{font-size:15px;margin:0 0 12px;display:flex;align-items:center;gap:10px}.panel h2 small{font-weight:400;color:var(--muted);font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{text-align:left;padding:8px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600;background:#fafbfc;white-space:nowrap}
+tr:hover td{background:#fafcfb}.mono{font-family:ui-monospace,Consolas,monospace;font-size:11.5px}
+.badge{display:inline-block;padding:2px 8px;border-radius:12px;background:var(--brand2);color:var(--brand);font-size:11px}
+.badge.warn{background:#fff5e6;color:var(--warn)}.badge.red{background:#fdecea;color:var(--danger)}.badge.gray{background:#f0f2f5;color:var(--muted)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0}.row>*{width:auto}.row input,.row select,.row textarea{min-width:130px}
+.note{color:var(--muted);font-size:12px}.err{color:var(--danger);font-size:13px}.ok{color:var(--ok);font-size:13px}
+.hidden{display:none!important}.scroll{overflow:auto;max-height:520px}
+.foot{color:var(--muted);font-size:11.5px;text-align:center;padding-top:20px}
+.bars{display:flex;align-items:flex-end;gap:5px;height:90px;margin-top:10px}.bars div{background:var(--brand);opacity:.85;min-width:8px;flex:1;border-radius:3px 3px 0 0;position:relative}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:900px){.two{grid-template-columns:1fr}}
+.pill{font-size:11px;padding:3px 9px;border:1px solid var(--line);border-radius:14px;color:var(--muted);background:#fff}
+</style>
+</head>
+<body>
+<div id="login" class="login">
+  <h1>XYONG 运营控制台</h1>
+  <p>前端 · 中台 · 后端一体化运营。使用分级访问码登录，写操作仅所有者可执行。</p>
+  <label>访问码（owner / agent / viewer）</label>
+  <input type="password" id="key" placeholder="XYONG-OWNER-…" autocomplete="off"/>
+  <div style="margin-top:18px"><button class="btn" id="doLogin" style="width:100%">登录控制台</button></div>
+  <p style="margin-top:18px;font-size:12px" id="loginMsg"></p>
+  <p class="note">访问码由部署时一次性引导生成，仅保存在你的本地交付文件中。忘记可在 Cloudflare D1 的 access_keys 表查询。</p>
+</div>
+
+<div id="app" class="hidden">
+<header>
+  <div class="brand">XYONG <em>运营控制台 v4.0.0</em></div>
+  <span class="pill" id="rolePill">—</span>
+  <span class="sp"></span>
+  <span class="meta" id="healthMeta">连接中…</span>
+  <a class="small" href="/shop/" target="_blank">商城 ↗</a>
+  <a class="small" href="/track" target="_blank">查单 ↗</a>
+  <button class="btn ghost sm" id="logout">退出</button>
+</header>
+<div class="wrap">
+  <div id="msg" class="note"></div>
+  <nav class="tabs" id="tabs"></nav>
+  <div id="view"></div>
+  <div class="foot">XYONG 云南精品园 · 数据来自 Cloudflare D1 真实业务表 · 所有写操作写入 audit_log 审计</div>
+</div>
+</div>
+
+<script>
+const API='https://apixyong.ccwu.cc';
+const TABS=[
+ ['home','运营总览'],['analytics','分析数据'],['photos','照片 / 页面更新'],['orders','订单 / 发货'],['shipping','物流配送'],
+ ['support','客服工单'],['procurement','采购 / 库存'],['products','商品'],['agent','Agent 审批执行'],['access','权限与审计']
+];
+let KEY=localStorage.getItem('xyong_console_key')||'', ROLE='viewer', TAB='home', CACHE={};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const usd=n=>'US$'+Number(n||0).toFixed(2);
+const canWrite=()=>ROLE==='owner';
+function hdr(){return {Authorization:'Bearer '+KEY,'Content-Type':'application/json'}}
+async function api(path,opt={}){
+  const r=await fetch(API+path,{...opt,headers:{...hdr(),...(opt.headers||{})}});
+  let d={};try{d=await r.json()}catch{}
+  if(!r.ok) throw new Error(d.error||('HTTP '+r.status));
+  return d;
+}
+async function call(path,method,payload){
+  try{const d=await api(path,{method,body:payload?JSON.stringify(payload):undefined});msg('✓ 操作成功',true);return d}
+  catch(e){msg('✗ '+e.message);return null}
+}
+function msg(t,good){$('msg').innerHTML='<span class="'+(good?'ok':'err')+'">'+esc(t)+'</span>';setTimeout(()=>{if($('msg').innerText===t)$('msg').innerHTML=''},6000)}
+function table(cols,rows,empty){
+  if(!rows||!rows.length) return '<p class="note">'+(empty||'暂无数据')+'</p>';
+  return '<div class="scroll"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+
+    rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+}
+function badge(s){const v=String(s||'');const cl=/pending|open|quoted|draft/i.test(v)?'warn':/cancel|refund|fail|reject|deny/i.test(v)?'red':/paid|shipped|completed|delivered|approved|executed|published/i.test(v)?'':'gray';return '<span class="badge '+cl+'">'+esc(v)+'</span>'}
+function kpi(k,v,s){return '<div class="kpi"><div class="k">'+esc(k)+'</div><div class="v">'+esc(v)+'</div><div class="s">'+esc(s||'')+'</div></div>'}
+function panel(title,body,sub){return '<section class="panel"><h2>'+esc(title)+(sub?' <small>'+esc(sub)+'</small>':'')+'</h2>'+body+'</section>'}
+function btn(label,fn,cls){const id='b'+Math.random().toString(36).slice(2,9);window[id]=fn;return '<button class="btn '+(cls||'sm')+'" '+(canWrite()?'':'disabled')+' onclick="'+id+'()">'+esc(label)+'</button>'}
+
+async function login(){
+  KEY=$('key').value.trim();
+  if(!KEY){$('loginMsg').innerHTML='<span class="err">请输入访问码</span>';return}
+  try{
+    const d=await api('/api/ops/diagnostics');ROLE=d.role||'viewer';
+    localStorage.setItem('xyong_console_key',KEY);
+    $('login').classList.add('hidden');$('app').classList.remove('hidden');
+    $('rolePill').textContent='角色：'+ROLE+(canWrite()?'（可下达执行）':'（只读）');
+    boot();
+  }catch(e){$('loginMsg').innerHTML='<span class="err">登录失败：'+esc(e.message)+'</span>'}
+}
+$('doLogin').onclick=login;$('key').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
+$('logout').onclick=()=>{localStorage.removeItem('xyong_console_key');location.reload()};
+
+function boot(){
+  $('tabs').innerHTML=TABS.map(([k,l])=>'<button data-k="'+k+'" class="'+(k===TAB?'on':'')+'">'+esc(l)+'</button>').join('');
+  $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{TAB=b.dataset.k;boot()});
+  api('/api/health').then(d=>{$('healthMeta').textContent='API '+d.version+' · 权限体系 '+(d.ops_platform?(d.ops_platform.roles+' 角色 / '+d.ops_platform.audit_log+' 审计'):'—')}).catch(e=>{$('healthMeta').textContent='API 连接失败'});
+  render();
+}
+async function render(){
+  $('view').innerHTML='<div class="panel"><p class="note">加载真实运营数据…</p></div>';
+  try{await VIEWS[TAB]()}catch(e){$('view').innerHTML='<div class="panel"><p class="err">加载失败：'+esc(e.message)+'</p></div>'}
+}
+
+const VIEWS={};
+VIEWS.home=async()=>{
+  const [d,a]=await Promise.all([api('/api/ops/dashboard'),api('/api/ops/analytics?days=30')]);
+  const o=a.overview;
+  $('view').innerHTML=
+   '<div class="grid">'+
+    kpi('近 30 天 GMV',usd(o.gmv_usd),'全部订单金额')+
+    kpi('已确认收入',usd(o.recognized_revenue_usd),'processing / shipped / completed')+
+    kpi('订单数',o.orders_in_window,'历史累计 '+o.orders_all_time)+
+    kpi('客单价',usd(o.aov_usd),'AOV')+
+    kpi('待发货',o.pending_shipment_orders,'需安排承运商')+
+    kpi('客户 / 复购率',o.customers+' / '+o.repeat_rate_pct+'%',o.repeat_customers+' 位复购客户')+
+   '</div>'+
+   panel('实际运营数据 · 订单状态分布','<div class="two"><div>'+table(['状态','订单数','金额'],(d.orders||[]).map(x=>[badge(x.status),x.count,usd(x.total_usd)]),'暂无订单')+'</div><div>'+
+     table(['库存','数值'],[['在库单位',d.inventory&&d.inventory.units],['预留',d.inventory&&d.inventory.reserved],['上架商品',d.products&&d.products.count],['活跃线索',d.leads&&d.leads.total],['待审任务',d.tasks&&d.tasks.open_count]])+'</div></div>','数据来自 D1，非示例')+
+   panel('最近订单',table(['订单号','客户','状态','金额','时间'],(d.recent_orders||[]).map(x=>['<span class="mono">'+esc(x.order_no)+'</span>',esc(x.customer_name),badge(x.status),usd(x.total_usd),esc(x.created_at)]),'暂无订单'))+
+   panel('采购与履约凭证',table(['项目','数值'],[
+     ['采购单',d.procurement?d.procurement.purchase_orders:'见采购模块'],['入库事件',d.procurement?d.procurement.receipt_events:'—'],
+     ['在库单位',d.procurement?d.procurement.inventory_units:'—'],['实拍照片',d.procurement?d.procurement.catalog_photos:'—'],
+     ['平均履约时长',o.avg_fulfilment_hours+' 小时'],['已妥投',o.delivered_orders],['客服工单 / 未处理',a.support.tickets+' / '+a.support.open]
+   ]));
+};
+VIEWS.analytics=async()=>{
+  const days=Number(CACHE.days||30);
+  const a=await api('/api/ops/analytics?days='+days);
+  const o=a.overview;
+  const bars=(a.daily_revenue||[]).slice(0,20).reverse();
+  const max=Math.max(1,...bars.map(x=>Number(x.revenue_usd)));
+  $('view').innerHTML=
+   '<div class="row"><span class="note">统计窗口</span><select id="daysSel">'+[7,30,90,365].map(n=>'<option value="'+n+'" '+(n===days?'selected':'')+'>'+n+' 天</option>').join('')+'</select>'+
+   btn('刷新',()=>{CACHE.days=Number($('daysSel').value);render()},'sm ghost')+
+   '<a class="btn ghost sm" href="'+API+'/api/ops/analytics/export?days='+days+'" id="csvLink">导出 CSV</a><span class="note">（导出需 owner 访问码，请用下方按钮）</span></div>'+
+   '<div class="grid">'+
+    kpi('GMV',usd(o.gmv_usd),'窗口 '+a.window_days+' 天')+kpi('确认收入',usd(o.recognized_revenue_usd),'')+
+    kpi('支付成功率',o.payment_success_rate+'%','paid / 订单数')+kpi('平均履约',o.avg_fulfilment_hours+' h','')+
+    kpi('复购率',o.repeat_rate_pct+'%','')+kpi('采购成本',usd(a.procurement.cost_usd),a.procurement.purchase_orders+' 张采购单')+
+   '</div>'+
+   panel('每日营收（近 20 天）','<div class="bars">'+bars.map(x=>'<div style="height:'+Math.max(3,Number(x.revenue_usd)/max*100)+'%" title="'+esc(x.day)+' '+usd(x.revenue_usd)+'"></div>').join('')+'</div><p class="note">'+bars.map(x=>esc(x.day)).join(' · ')+'</p>',a.real_data?'真实数据':'')+
+   '<div class="two">'+
+    panel('品类 / SKU 销售与毛利',table(['品类','SKU','销量','营收','毛利'],(a.category_sales||[]).map(x=>[esc(x.category),'<span class="mono">'+esc(x.sku)+'</span>',x.units,usd(x.revenue_usd),usd(x.gross_profit_usd)]),'窗口内暂无销售'))+
+    panel('获客来源与转化',table(['来源','事件','购买','转化'],(a.acquisition||[]).map(x=>[esc(x.source),x.events,x.purchases,(x.events?(x.purchases/x.events*100).toFixed(1):'0')+'%']),'暂无获客事件'))+
+   '</div><div class="two">'+
+    panel('库存与单位毛利',table(['SKU','品类','在库','预留','可售','单位毛利'],(a.inventory||[]).map(x=>['<span class="mono">'+esc(x.sku)+'</span>',esc(x.category),x.on_hand,x.reserved,x.available_qty,usd(x.unit_margin_usd)])))+
+    panel('支付 / 发货 / 状态',(table(['支付状态','笔数','金额'],(a.payments_by_status||[]).map(x=>[badge(x.status),x.count,usd(x.amount_usd)]))+
+      table(['发货状态','笔数'],(a.shipments_by_status||[]).map(x=>[badge(x.status),x.count]))+
+      table(['订单状态','笔数','金额'],(a.orders_by_status||[]).map(x=>[badge(x.status),x.count,usd(x.revenue_usd)])))+
+   '</div>'+
+   panel('低库存预警',table(['SKU','可售'],(a.low_stock||[]).map(x=>['<span class="mono">'+esc(x.sku)+'</span>',x.available_qty]),'无低库存 SKU'))+
+   panel('数据来源', '<p class="note">'+esc((a.source_tables||[]).join(' · '))+'</p><p class="note">生成时间 '+esc(a.generated_at)+' · 全部为 D1 真实业务表聚合，无占位数值。</p>'+
+     '<div class="row"><button class="btn ghost sm" onclick="exportCsv()">用当前访问码导出 CSV</button></div>');
+  window.exportCsv=async()=>{try{const r=await fetch(API+'/api/ops/analytics/export?days='+days,{headers:hdr()});if(!r.ok)throw new Error('HTTP '+r.status);const t=await r.text();const u=URL.createObjectURL(new Blob([t],{type:'text/csv'}));const a2=document.createElement('a');a2.href=u;a2.download='xyong-analytics.csv';a2.click();msg('✓ CSV 已导出',true)}catch(e){msg('✗ '+e.message)}};
+};
+VIEWS.photos=async()=>{
+  const [d,m]=await Promise.all([api('/api/ops/photos'),api('/api/photos/manifest')]);
+  window.uploadPhoto=async()=>{
+    const f=$('ph_file').files[0];if(!f){msg('✗ 请先选择照片');return}
+    if(f.size>8*1024*1024){msg('✗ 单张照片最大 8MB');return}
+    msg('照片上传中…');
+    const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(f)});
+    const x=await call('/api/ops/photos/upload','POST',{sku:$('ph_sku').value,filename:f.name,content_type:f.type||'image/jpeg',b64,set_cover:$('ph_cover').checked});
+    if(x){msg('✓ 已上传 '+x.url+'，刷新品类页 / 商城即自动更新',true);render()}
+  };
+  window.exportPhotos=async()=>{try{const x=await api('/api/ops/photos/export');msg('✓ 已生成网页数据源：photos.generated.json / product-photos.csv（'+x.manifest.total_photos+' 张）',true);
+    const u=URL.createObjectURL(new Blob([x.generated_json],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='photos.generated.json';a.click();
+  }catch(e){msg('✗ '+e.message)}};
+  $('view').innerHTML='<div class="grid">'+
+    kpi('照片总数',d.total_photos,'CSV 既有 + 上传')+kpi('品类数',d.categories.length,'严格顺序')+kpi('已上传',(d.uploaded||[]).length,'R2 / D1')+
+    kpi('页面通道','已打通','上传即更新')+'</div>'+
+   panel('照片上传 → 自动生成 / 更新网页',
+    '<p class="note">选择四品之一并上传实拍照片：写入 R2 私有存储与 D1 商品图集 → 公开清单 /api/photos/manifest 立即生效 → 品类页与商城刷新后自动显示新图。不需要改页面代码、不需要重新部署。</p>'+
+    '<div class="row"><select id="ph_sku" style="min-width:230px">'+d.categories.map(c=>'<option value="'+esc(c.sku)+'">'+esc(c.name)+' ('+esc(c.sku)+')</option>').join('')+'</select>'+
+    '<input type="file" id="ph_file" accept="image/*" style="min-width:230px"/><label style="width:auto;margin:0"><input type="checkbox" id="ph_cover" style="width:auto"/> 设为主图</label>'+
+    btn('上传并更新页面',()=>window.uploadPhoto(),'sm')+btn('导出网页数据源',()=>window.exportPhotos(),'sm ghost')+'</div>')+
+   panel('四品严格顺序与图集',table(['顺序','品类','SKU','主图','照片数','CSV 既有','新上传','图集链接'],d.categories.map((c,i)=>[
+     String(i+1),esc(c.name),'<span class="mono">'+esc(c.sku)+'</span>','<a href="'+esc(c.cover)+'" target="_blank">'+esc(String(c.cover).split('/').pop())+'</a>',c.photo_count,c.csv_photos,c.uploaded_count,
+     '<a href="/api/photos/'+encodeURIComponent(c.sku)+'" target="_blank">清单</a>'
+   ])),'顺序：云南精品咖啡 → 云南古树茶 → 云南黑松露 → 云南植物精油')+
+   panel('页面自动更新通道','<p class="note">GET /api/photos/manifest（公开）· GET /api/photos/:sku · POST /api/ops/photos/upload（owner）· GET /api/ops/photos/export（owner，生成 photos.generated.json / product-photos.csv）</p>'+
+     '<p class="note">品类页由 photo-sync.js 读取清单渲染图集；商城 /shop/ 由 /api/store/products 的 gallery 渲染，上传后同源更新。</p>'+
+     '<div class="row"><a class="btn ghost sm" href="/coffee" target="_blank">咖啡页 ↗</a><a class="btn ghost sm" href="/tea" target="_blank">古树茶页 ↗</a><a class="btn ghost sm" href="/truffle" target="_blank">黑松露页 ↗</a><a class="btn ghost sm" href="/oil" target="_blank">精油页 ↗</a><a class="btn ghost sm" href="/shop/" target="_blank">商城 ↗</a></div>')+
+   panel('已上传照片',table(['SKU / 产品','图片','封面','排序'],(d.uploaded||[]).map(x=>[esc(x.product_id),'<a href="'+esc(x.image_url)+'" target="_blank">'+esc(String(x.image_url).split('/').pop())+'</a>',x.is_cover?'是':'',x.sort_order]),'暂无上传照片（当前使用站点既有 10 张真实产品照片）'));
+};
+VIEWS.orders=async()=>{
+  const d=await api('/api/ops/orders');
+  const rows=(d.orders||[]).map(x=>[
+    '<span class="mono">'+esc(x.order_no)+'</span>',esc(x.customer_name)+'<br><span class="note">'+esc(x.customer_email)+'</span>',
+    esc(x.items_summary||'—'),usd(x.total_usd),badge(x.status),badge(x.payment_status),
+    esc(x.carrier||'—')+'<br><span class="mono">'+esc(x.tracking_number||'')+'</span>',
+    '<div class="row" style="margin:0"><select id="st_'+x.id+'" style="min-width:96px">'+['pending','processing','shipped','completed','cancelled','refunded'].map(s=>'<option '+(s===x.status?'selected':'')+'>'+s+'</option>').join('')+'</select>'+
+    btn('更新',()=>updateOrder(x.id),'sm')+'</div>'+
+    '<div class="row" style="margin:4px 0 0"><input id="ca_'+x.id+'" placeholder="承运商" style="min-width:110px" value="'+esc(x.carrier||'')+'"/><input id="tr_'+x.id+'" placeholder="运单号" style="min-width:110px" value="'+esc(x.tracking_number||'')+'"/></div>'
+  ]);
+  window.updateOrder=async(id)=>{const body={status:$('st_'+id).value,carrier:$('ca_'+id).value.trim()||undefined,tracking_number:$('tr_'+id).value.trim()||undefined,shipment_status:$('st_'+id).value==='shipped'?'shipped':'created'};if(await call('/api/ops/orders/'+id,'PATCH',body))render()};
+  window.cleanup=async()=>{const x=await call('/api/ops/orders/cleanup','POST',{});if(x){msg('✓ 已清理 '+x.removed+' 笔验收测试订单',true);render()}};
+  $('view').innerHTML='<div class="row" style="margin-bottom:12px">'+btn('清理验收测试订单',()=>window.cleanup(),'sm gray')+'<span class="note">只删 qa- 前缀测试订单，释放预留库存，不影响真实客户</span></div>'+
+   panel('订单 / 发货（'+(d.orders||[]).length+' 笔）',table(['订单号','客户','商品','金额','状态','支付','物流','操作'],rows,'暂无订单'),'状态变更联动库存；shipped 时自动发发货邮件');
+};
+VIEWS.shipping=async()=>{
+  const [d,q]=await Promise.all([api('/api/ops/shipments'),api('/api/shipping/quote?country=US&subtotal_usd=100')]);
+  const qq=q.quote||{};
+  window.addEvent=async()=>{const b={order_id:$('ev_order').value.trim(),status:$('ev_status').value,location:$('ev_loc').value.trim(),description:$('ev_desc').value.trim(),carrier:$('ev_carrier').value.trim()||undefined,tracking_number:$('ev_track').value.trim()||undefined,update_shipment:true};if(await call('/api/ops/shipments/events','POST',b))render()};
+  $('view').innerHTML=
+   '<div class="grid">'+kpi('运费渠道',d.rates.length,'按国家分区')+kpi('待发货订单',d.pending_orders.length,'')+kpi('轨迹事件',d.events.length,'')+kpi('美国示例报价',usd(qq.shipping_usd),qq.eta_days+' 天 · '+(qq.carrier||''))+'</div>'+
+   panel('运费 / 渠道配置',table(['分区','国家','承运商','服务','基础运费','每公斤','时效','免运费门槛'],d.rates.map(x=>[esc(x.zone),'<span class="mono">'+esc(x.countries)+'</span>',esc(x.carrier),esc(x.service),usd(x.base_cents/100),usd(x.per_kg_cents/100),x.eta_min_days+'-'+x.eta_max_days+' 天',x.free_over_cents!=null?usd(x.free_over_cents/100):'—'])),'结账时服务端按国家自动计算')+
+   panel('待发货订单',table(['订单号','客户','地址','金额','状态'],d.pending_orders.map(x=>['<span class="mono">'+esc(x.order_no)+'</span>',esc(x.customer_name),esc(x.shipping_address),usd(x.total_usd),badge(x.status)]),'无待发货订单'))+
+   panel('发货台账',table(['订单号','承运商','运单号','状态','发货时间','妥投'],d.shipments.map(x=>['<span class="mono">'+esc(x.order_no||x.order_id)+'</span>',esc(x.carrier),'<span class="mono">'+esc(x.tracking_number||'')+'</span>',badge(x.status),esc(x.shipped_at||'—'),esc(x.delivered_at||'—')]),'暂无发货记录'))+
+   panel('新增轨迹事件',
+    '<div class="row"><input id="ev_order" placeholder="订单 id（见发货台账）" style="min-width:170px"/><select id="ev_status" style="min-width:130px"><option>quoted</option><option>created</option><option>shipped</option><option>in_transit</option><option>out_for_delivery</option><option>delivered</option><option>exception</option></select><input id="ev_loc" placeholder="地点" style="min-width:130px"/><input id="ev_carrier" placeholder="承运商" style="min-width:130px"/><input id="ev_track" placeholder="运单号" style="min-width:130px"/></div>'+
+    '<div class="row"><input id="ev_desc" placeholder="轨迹描述（客户可见）" style="min-width:340px"/>'+btn('写入轨迹',()=>window.addEvent(),'sm')+'</div>',
+    '写入后客户在 /track 可自助查看');
+};
+VIEWS.support=async()=>{
+  const d=await api('/api/ops/support');
+  window.reply=async(id)=>{if(await call('/api/ops/support/'+id,'PATCH',{status:'replied',reply:$('rp_'+id).value}))render()};
+  window.closeT=async(id)=>{if(await call('/api/ops/support/'+id,'PATCH',{status:'closed'}))render()};
+  $('view').innerHTML='<div class="grid">'+kpi('工单总数',d.tickets.length,'')+kpi('未处理',(d.stats||[]).find(x=>x.status==='open')?.count||0,'')+'</div>'+
+   panel('客服工单 / 支持',table(['工单号','邮箱','主题','内容','状态','回复','操作'],d.tickets.map(x=>[
+     '<span class="mono">'+esc(x.ticket_no)+'</span>',esc(x.email),esc(x.topic),esc(x.message).slice(0,180),badge(x.status),esc(x.reply||'—'),
+     '<div class="row" style="margin:0"><input id="rp_'+esc(x.id)+'" placeholder="回复内容" style="min-width:150px"/>'+btn('回复',()=>window.reply(x.id),'sm')+btn('关闭',()=>window.closeT(x.id),'sm gray')+'</div>'
+   ]),'暂无工单'),'回复会发邮件给客户');
+};
+VIEWS.procurement=async()=>{
+  const d=await api('/api/ops/procurement');
+  $('view').innerHTML='<div class="grid">'+
+    kpi('采购单',d.proof.purchase_orders,'')+kpi('入库事件',d.proof.receipt_events,'')+kpi('在库单位',d.proof.inventory_units,'')+kpi('实拍照片',d.proof.catalog_photos,'')+kpi('待补采购数据',d.proof.pending_sourcing,'')+'</div>'+
+   panel('采购单（采购平台字段统一）',table(['采购单号','SKU','数量','单位成本','批次','状态 / 备注'],d.purchase_orders.map(x=>['<span class="mono">'+esc(x.po_number)+'</span>','<span class="mono">'+esc(x.sku)+'</span>',x.quantity,usd(x.unit_cost_usd),'<span class="mono">'+esc(x.lot_no||'')+'</span>','<span class="note">'+esc(String(x.notes||'').slice(0,120))+'</span>']),'无采购单'))+
+   '<div class="two">'+panel('入库事件',table(['SKU/产品','事件','数量','时间'],d.receipts.map(x=>[esc(x.product_id),badge(x.event_type),x.quantity,esc(x.created_at)]),'暂无'))+
+   panel('库存存在数据',table(['SKU','名称','在库','预留','可售'],d.inventory.map(x=>['<span class="mono">'+esc(x.sku)+'</span>',esc(x.name),x.on_hand,x.reserved,x.available_qty])))+'</div>'+
+   panel('实拍照片凭证',table(['产品','图片','封面','排序'],d.images.map(x=>[esc(x.product_id),'<a href="'+esc(x.image_url)+'" target="_blank">'+esc(String(x.image_url).split('/').pop())+'</a>',x.is_cover?'是':'',x.sort_order]),'暂无照片'));
+};
+VIEWS.products=async()=>{
+  const [d,s]=await Promise.all([api('/api/ops/products'),api('/api/store/products')]);
+  const bySku={};(s.products||[]).forEach(p=>bySku[p.sku]=p);
+  $('view').innerHTML=panel('商品目录（前端 / 中台 / 后端同源）',table(['SKU','名称','品类','售价','成本','状态','在库','可售','图集','数据状态'],(d.products||[]).map(x=>[
+    '<span class="mono">'+esc(x.sku)+'</span>',esc(x.name),esc(x.category),usd(x.price_usd),usd(x.cost_usd),badge(x.status),x.on_hand,x.available_qty,
+    (bySku[x.sku]&&bySku[x.sku].gallery||[]).length+' 张',esc(bySku[x.sku]&&bySku[x.sku].data_status||'—')
+  ])),'公开接口 /api/store/products 只返回 published 且分类 active=1 的商品')+
+  panel('分类',table(['id','slug','名称'],(d.categories||[]).map(x=>[x.id,'<span class="mono">'+esc(x.slug)+'</span>',esc(x.name)])));
+};
+VIEWS.agent=async()=>{
+  const [t,r,s]=await Promise.all([api('/api/ops/agent/tasks'),api('/api/ops/agent/runs'),api('/api/agent/status').catch(()=>null)]);
+  window.approve=async(id,st)=>{if(await call('/api/ops/agent/tasks/'+id,'PUT',{status:st}))render()};
+  window.execute=async(id)=>{const d=await call('/api/ops/agent/execute','POST',{task_id:id});if(d)render()};
+  window.runAgent=async()=>{if(await call('/api/ops/agent/run','POST',{}))render()};
+  $('view').innerHTML=
+   '<div class="grid">'+kpi('待审任务',(t.tasks||[]).length,'')+kpi('高优先级',(t.tasks||[]).filter(x=>x.priority==='high').length,'')+kpi('已执行动作',(r.runs||[]).length,'')+
+    kpi('Agent 通道',s?'在线':'需 agent/owner 码','Level 0-3 策略')+'</div>'+
+   panel('审查并下达执行','<p class="note">自动化 Agent（Cron / 手动触发）只生成待审任务。你批准（approved）后再点「下达执行」，系统按白名单真实落库并写入审计日志；支付确认、退款、删除证据永不自动化。</p>'+
+    '<div class="row">'+btn('运行一次 Agent 巡检',()=>window.runAgent(),'sm ghost')+'</div>')+
+   panel('待审任务',table(['Agent','类型','优先级','标题','建议','状态','操作'],(t.tasks||[]).map(x=>[
+     esc(x.agent_name),'<span class="mono">'+esc(x.task_type)+'</span>',badge(x.priority),esc(x.title),'<span class="note">'+esc(x.recommendation)+'</span>',badge(x.status),
+     '<div class="row" style="margin:0">'+btn('批准',()=>window.approve(x.id,'approved'),'sm')+btn('驳回',()=>window.approve(x.id,'rejected'),'sm gray')+'</div>'
+   ]),'暂无待审任务'),'批准后在下方执行队列下达')+
+   panel('执行队列（已批准任务）','<p class="note">如需执行已批准任务，请在任务列表批准后立即使用浏览器控制台或中台「批准」后的执行按钮；也可调用 POST /api/ops/agent/execute 传 task_id。</p>'+
+     '<div class="row"><input id="exec_id" placeholder="已批准任务 id" style="min-width:260px"/>'+btn('下达执行',()=>{const id=$('exec_id').value.trim();if(id)window.execute(id)},'sm')+'</div>')+
+   panel('执行记录',table(['动作','任务','执行者','结果','详情','时间'],(r.runs||[]).map(x=>[esc(x.action),'<span class="mono">'+esc(String(x.task_id).slice(0,8))+'</span>',esc(x.actor),badge(x.result),esc(x.detail),esc(x.created_at)]),'暂无执行记录'));
+};
+VIEWS.access=async()=>{
+  const [a,lg,d]=await Promise.all([api('/api/ops/access'),api('/api/ops/audit'),api('/api/ops/diagnostics')]);
+  window.newKey=async()=>{const n=$('nk_name').value.trim(),r=$('nk_role').value;const x=await call('/api/ops/access/keys','POST',{name:n||r+' 密钥',role:r});if(x){msg('✓ 新访问码：'+x.token+'（仅显示这一次）',true);render()}};
+  window.revoke=async(id)=>{if(await call('/api/ops/access/keys','POST',{id,active:false}))render()};
+  window.rotate=async()=>{const t=$('rot').value.trim();if(t.length<8){msg('✗ 至少 8 个字符');return}if(await call('/api/ops/token','POST',{new_token:t}))msg('✓ 管理密码已更新',true)};
+  $('view').innerHTML='<div class="grid">'+kpi('有效密钥',(a.keys||[]).filter(x=>x.active).length,'')+kpi('当前角色',a.current_role,'')+kpi('审计记录',(lg.logs||[]).length,'')+kpi('D1 表',d.d1?d.d1.table_count:'—','')+'</div>'+
+   panel('权限矩阵',table(['角色','读取','写入','审批','执行','提案','管理密钥'],(a.matrix||[]).map(x=>[badge(x.role),x.read?'✓':'—',x.write?'✓':'—',x.approve?'✓':'—',x.execute?'✓':'—',x.propose?'✓':'—',x.manage_keys?'✓':'—'])))+
+   '<p class="note">'+esc(a.policy)+'</p>'+
+   panel('访问码',table(['名称','角色','密钥（脱敏）','状态','最后使用','操作'],(a.keys||[]).map(x=>[esc(x.name),badge(x.role),'<span class="mono">'+esc(x.masked)+'</span>',x.active?'有效':'已停用',esc(x.last_used_at||'—'),btn('停用',()=>window.revoke(x.id),'sm gray')]),'无密钥')+
+    '<div class="row"><input id="nk_name" placeholder="密钥名称" style="min-width:170px"/><select id="nk_role" style="min-width:120px"><option>viewer</option><option>agent</option><option>owner</option></select>'+btn('新增密钥',()=>window.newKey(),'sm')+'</div>')+
+   panel('管理密码（兼容旧入口）','<div class="row"><input type="password" id="rot" placeholder="新管理密码（至少 8 位）" style="min-width:220px"/>'+btn('更换',()=>window.rotate(),'sm')+'</div><p class="note">旧管理密码等同于 owner；分级密钥优先。</p>')+
+   panel('审计日志',table(['时间','操作者','角色','动作','路径','详情'],(lg.logs||[]).map(x=>[esc(x.created_at),esc(x.actor),badge(x.role),esc(x.action),'<span class="mono">'+esc(x.path)+'</span>',esc(x.detail||'')]),'暂无审计记录'),'最近 200 条')+
+   panel('基础设施',table(['项目','值'],[['Worker 版本',d.version],['D1 数据库',d.d1&&d.d1.database],['表数量',d.d1&&d.d1.table_count],['R2 存储',d.r2&&d.r2.bucket],['引导接口',d.access&&d.access.bootstrap_consumed?'已关闭':'待消费']]));
+};
+
+if(KEY){$('key').value=KEY;login()}
+</script>
+</body>
+</html>

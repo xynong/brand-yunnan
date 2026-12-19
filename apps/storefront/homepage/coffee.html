@@ -40,7 +40,7 @@
   <!-- ── SHOP HERO ───────────────────────────────────────── -->
   <section class="shop-hero" id="top">
     <div class="shop-media">
-      <img src="assets/region-coffee.webp" alt="云南高海拔咖啡种植园，红果缀满枝头" fetchpriority="high">
+      <img src="assets/region-coffee.webp" alt="云南高海拔咖啡种植园，红果缀满枝头" fetchpriority="high" data-photo-sku='COF-NUJ-001' data-photo-index='1'>
     </div>
     <div class="shop-scrim" aria-hidden="true"></div>
     <div class="shop-copy">
@@ -107,7 +107,7 @@
         <!-- 多品牌在售入口 -->
         <article class="card reveal">
           <a class="card-visual tone-coffee" href="https://xyong.ccwu.cc/shop/?category=coffee" aria-label="进入商城选购云南精品咖啡">
-            <img src="assets/product-coffee.jpg" alt="云南精品咖啡多品牌在售">
+            <img src="assets/product-coffee.jpg" alt="云南精品咖啡多品牌在售" data-photo-sku='COF-NUJ-001' data-photo-index='0'>
           </a>
           <div class="card-body">
             <p class="card-en">MULTI-BRAND SELECTION</p>
@@ -195,6 +195,13 @@
 </main>
 
 <!-- ── FOOTER ─────────────────────────────────────────── -->
+<section class='photo-sync' style='max-width:1100px;margin:36px auto;padding:0 20px'>
+<style>.photo-sync .pg-item{display:block;border:1px solid #e4e8ee;border-radius:10px;overflow:hidden;background:#fff;text-decoration:none;color:#17202a}.photo-sync .pg-item img{width:100%;height:140px;object-fit:cover;display:block}.photo-sync .pg-item span{display:block;font-size:11px;color:#6b7785;padding:6px 9px}</style>
+<h3 style='font-size:17px;margin:0 0 4px'>产品实拍 · 自动同步</h3>
+<p data-photo-meta style='font-size:12px;color:#6b7785;margin:0 0 12px'></p>
+<div class='photo-gallery' data-photo-gallery='COF-NUJ-001' style='display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px'></div>
+</section>
+<script src='photo-sync.js?v=1'></script>
 <footer class="site-footer">
   <div class="wrap">
     <div class="footer-top">

@@ -10,6 +10,17 @@
       "https://xyong.ccwu.cc/assets/region-coffee.webp"
     ]
   },
+  "TEA-LC-001": {
+    "name": "Yunnan Ancient Tree Tea",
+    "origin": "",
+    "altitude": "",
+    "description": "Pure Flavor. Ancient Roots. Origin, grade and specification sourcing data to be supplied; real photos available, lab report pending.",
+    "spec": "份",
+    "gallery": [
+      "https://xyong.ccwu.cc/assets/product-tea.jpg",
+      "https://xyong.ccwu.cc/assets/region-tea.webp"
+    ]
+  },
   "TRU-001-100g": {
     "name": "Yunnan Black Truffle",
     "origin": "Yunnan (Shangri-La highland origin story) - exact sourcing origin to confirm",
@@ -21,17 +32,6 @@
       "https://xyong.ccwu.cc/assets/product-truffle2.jpg",
       "https://xyong.ccwu.cc/assets/product-truffle4.jpg",
       "https://xyong.ccwu.cc/assets/region-truffle.webp"
-    ]
-  },
-  "TEA-LC-001": {
-    "name": "Yunnan Ancient Tree Tea",
-    "origin": "",
-    "altitude": "",
-    "description": "Pure Flavor. Ancient Roots. Origin, grade and specification sourcing data to be supplied; real photos available, lab report pending.",
-    "spec": "份",
-    "gallery": [
-      "https://xyong.ccwu.cc/assets/product-tea.jpg",
-      "https://xyong.ccwu.cc/assets/region-tea.webp"
     ]
   },
   "SKU-1793888955283": {

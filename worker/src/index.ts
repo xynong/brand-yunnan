@@ -395,7 +395,7 @@ async function opsGate(request: Request, env: Env, url: URL): Promise<Response |
   const write = !['GET', 'HEAD', 'OPTIONS'].includes(method);
   let required = 'viewer';
   if (isAgent) required = 'agent';
-  else if (p === '/api/ops/token' || p === '/api/ops/analytics/export' || p.startsWith('/api/ops/access') || p.startsWith('/api/ops/audit') || p.startsWith('/api/ops/agent/execute')) required = 'owner';
+  else if (p === '/api/ops/token' || p === '/api/ops/analytics/export' || p === '/api/ops/photos/export' || p.startsWith('/api/ops/access') || p.startsWith('/api/ops/audit') || p.startsWith('/api/ops/agent/execute')) required = 'owner';
   else if (write) required = 'owner'; // 所有中台写操作 = 人工审查后下达
   if (ROLE_RANK[acc.role] < ROLE_RANK[required]) {
     await audit(env, acc, 'DENY', p, `required=${required}`);
@@ -746,6 +746,7 @@ async function cleanupTestOrders(env: Env) {
       await env.DB.prepare(`DELETE FROM order_items WHERE order_id=?`).bind(o.id).run();
       try { await env.DB.prepare(`DELETE FROM payments WHERE CAST(order_id AS INTEGER)=?`).bind(o.id).run(); } catch { /* 无表时忽略 */ }
       try { await env.DB.prepare(`DELETE FROM shipments WHERE CAST(order_id AS INTEGER)=?`).bind(o.id).run(); } catch { /* 无表时忽略 */ }
+      try { await env.DB.prepare(`DELETE FROM shipment_events WHERE order_id=?`).bind(String(o.id)).run(); } catch { /* 无表时忽略 */ }
       await env.DB.prepare(`DELETE FROM orders WHERE id=?`).bind(o.id).run();
       out.removed += 1;
       out.order_nos.push(String(o.order_no));
@@ -755,6 +756,7 @@ async function cleanupTestOrders(env: Env) {
       `DELETE FROM leads WHERE email LIKE 'qa-%@example.com'`,
       `DELETE FROM cart_items WHERE session_id LIKE 'qa-%'`,
       `DELETE FROM acquisition_events WHERE session_id LIKE 'qa-%'`,
+      `DELETE FROM support_tickets WHERE email LIKE 'qa-%@example.com'`,
     ]) {
       try { await env.DB.prepare(sql).run(); } catch { /* 无表时忽略 */ }
     }
@@ -942,6 +944,46 @@ async function procurementProof(env: Env) {
   return out;
 }
 
+// ================= 严格四品顺序 + 照片上传 → 网页自动更新通道 =================
+// 商城 / 首页 / 中台 / 照片清单统一按此顺序：云南精品咖啡 → 云南古树茶 → 云南黑松露 → 云南植物精油
+const CATEGORY_ORDER = ['coffee', 'tea', 'truffle', 'essential-oil'];
+const CATEGORY_LABEL: Record<string, string> = {
+  coffee: '云南精品咖啡', tea: '云南古树茶', truffle: '云南黑松露', 'essential-oil': '云南植物精油',
+};
+const catRank = (slug: string) => { const i = CATEGORY_ORDER.indexOf(slug); return i < 0 ? 99 : i; };
+
+// 照片清单 = CSV 生成的既有实拍图集（10 张真实照片） + D1/R2 上传的新照片（自动叠加）
+async function photoManifest(env: Env) {
+  const seedBySku: Record<string, any> = {};
+  for (const p of SEED_PRODUCTS) seedBySku[p.sku] = p;
+  const rows = await env.DB.prepare(
+    `SELECT p.id,p.sku,p.name,c.slug AS category,p.cover_url FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.status='published'`
+  ).all<any>().catch(() => ({ results: [] as any[] }));
+  const uploaded = await env.DB.prepare(
+    `SELECT pi.product_id,pi.image_url,pi.is_cover,pi.sort_order,pi.object_key FROM product_images pi ORDER BY pi.sort_order,pi.id`
+  ).all<any>().catch(() => ({ results: [] as any[] }));
+  const byProduct: Record<string, any[]> = {};
+  for (const u of (uploaded.results || [])) (byProduct[String(u.product_id)] ||= []).push(u);
+  const categories = (rows.results || []).map((r: any) => {
+    const seed = seedBySku[String(r.sku)] || {};
+    const base: string[] = Array.isArray(seed.gallery) ? [...seed.gallery] : [];
+    if (r.cover_url && !base.includes(String(r.cover_url))) base.unshift(String(r.cover_url));
+    const extra = (byProduct[String(r.id)] || []).map((u: any) => String(u.image_url)).filter(Boolean);
+    const photos = Array.from(new Set([...base, ...extra]));
+    return {
+      slug: String(r.category || ''), name: CATEGORY_LABEL[String(r.category)] || String(r.name),
+      sku: String(r.sku), cover: photos[0] || String(r.cover_url || ''), photos,
+      photo_count: photos.length, uploaded_count: extra.length,
+      csv_photos: base.length,
+    };
+  }).sort((a, b) => catRank(a.slug) - catRank(b.slug));
+  return {
+    ok: true, order: CATEGORY_ORDER, categories,
+    total_photos: categories.reduce((s, c) => s + c.photo_count, 0),
+    source: 'product-catalog.csv gallery + R2 photos + D1 product_images',
+  };
+}
+
 // ================= 真实运营数据分析（全部取自 D1 业务表，无占位数据） =================
 async function analyticsData(env: Env, days: number) {
   const win = Math.min(365, Math.max(1, Math.floor(days || 30)));
@@ -1077,7 +1119,12 @@ export default {
       return new Response(obj.body, {headers});
     }
 
-    if (url.pathname === '/api/health') return json({ ok: true, service: 'xyong-commerce-api', version: '4.0.0', catalog: 'four-categories', data_source: 'product-catalog.csv', ...(await hygieneProof(env)), procurement: await procurementProof(env), ops_platform: await opsPlatformProof(env) }, 200, origin);
+    if (url.pathname === '/api/health') {
+      const pm = await photoManifest(env);
+      return json({ ok: true, service: 'xyong-commerce-api', version: '4.1.0', catalog: 'four-categories', data_source: 'product-catalog.csv',
+        category_order: CATEGORY_ORDER, photo_channel: { total_photos: pm.total_photos, uploaded_count: pm.categories.reduce((s, c) => s + c.uploaded_count, 0), page_auto_update: true },
+        ...(await hygieneProof(env)), procurement: await procurementProof(env), ops_platform: await opsPlatformProof(env) }, 200, origin);
+    }
 
     // ================= 手机端实地采集页 =================
     if (url.pathname === '/field' || url.pathname === '/field/') {
@@ -1161,23 +1208,32 @@ export default {
            JOIN categories c ON c.id = p.category_id
            LEFT JOIN inventory i ON i.product_id = p.id
           WHERE p.status = 'published' AND c.active = 1
-          ORDER BY p.category_id, p.id`
+          ORDER BY CASE c.slug WHEN 'coffee' THEN 1 WHEN 'tea' THEN 2 WHEN 'truffle' THEN 3 WHEN 'essential-oil' THEN 4 ELSE 9 END, p.id`
       ).all();
       // 由 CSV 生成的目录补充中英名称/描述、实拍图集、数据状态（D1 只存中文主档）。
       const bySku: Record<string, any> = {};
       for (const p of SEED_PRODUCTS) bySku[p.sku] = p;
+      // 照片上传通道：R2/D1 新上传的照片自动叠加到商城图集，无需重新部署即可更新页面。
+      const uploaded = await env.DB.prepare(
+        `SELECT pi.product_id,pi.image_url,pi.is_cover,pi.sort_order FROM product_images pi ORDER BY pi.sort_order,pi.id`
+      ).all<any>().catch(() => ({ results: [] as any[] }));
+      const byProduct: Record<string, string[]> = {};
+      for (const u of (uploaded.results || [])) (byProduct[String(u.product_id)] ||= []).push(String(u.image_url));
       const enriched = (results || []).map((r: any) => {
         const p = bySku[String(r.sku)];
+        const base: string[] = p?.gallery ? [...p.gallery] : [];
+        if (r.image_url && !base.includes(String(r.image_url))) base.unshift(String(r.image_url));
+        const gallery = Array.from(new Set([...base, ...(byProduct[String(r.id)] || [])]));
         return p ? {
           ...r,
           name_en: p.name_en || r.name_en,
           description_en: p.description_en || r.description_en,
           origin_en: p.origin_en,
-          gallery: p.gallery,
+          gallery,
           data_status: p.data_status,
-        } : r;
-      });
-      return json({ products: enriched, currency: 'USD', data_source: 'product-catalog.csv' }, 200, origin);
+        } : { ...r, gallery };
+      }).sort((a: any, b: any) => catRank(String(a.category)) - catRank(String(b.category)));
+      return json({ products: enriched, currency: 'USD', data_source: 'product-catalog.csv', category_order: CATEGORY_ORDER }, 200, origin);
     }
 
     // ---------- 服务端购物车（cart_items 表） ----------
@@ -1244,6 +1300,18 @@ export default {
       const result = await performCheckout(env, b);
       if ('error' in result) return json({ error: result.error }, result.status, origin);
       return json(result, 201, origin);
+    }
+
+    // ---------- 照片通道（公开）：网页加载时读取最新图集，上传后自动更新页面 ----------
+    if (url.pathname === '/api/photos/manifest' && request.method === 'GET') {
+      return json(await photoManifest(env), 200, origin);
+    }
+    const photoBySku = url.pathname.match(/^\/api\/photos\/([^/]+)$/);
+    if (photoBySku && request.method === 'GET') {
+      const m = await photoManifest(env);
+      const c = m.categories.find(x => x.sku === decodeURIComponent(photoBySku[1]));
+      if (!c) return json({ error: 'SKU 不存在' }, 404, origin);
+      return json({ ok: true, ...c }, 200, origin);
     }
 
     // ---------- 物流配送：运费 / 时效 / 渠道报价（客户下单前可查） ----------
@@ -2011,6 +2079,67 @@ export default {
       return json({ ok: true }, 200, origin);
     }
 
+    // ================= 照片上传 → 自动生成网页通道（owner） =================
+    if (url.pathname === '/api/ops/photos/upload' && request.method === 'POST') {
+      const b = await body(request);
+      const sku = String(b?.sku || '').trim();
+      const b64 = String(b?.b64 || '');
+      if (!sku || !b64) return json({ error: 'sku / b64 required' }, 400, origin);
+      const prod = await env.DB.prepare(`SELECT id FROM products WHERE sku=?`).bind(sku).first<any>();
+      if (!prod) return json({ error: 'SKU 不存在：' + sku }, 404, origin);
+      let bytes: Uint8Array;
+      try { bytes = Uint8Array.from(atob(b64), ch => ch.charCodeAt(0)); } catch { return json({ error: 'base64 无效' }, 400, origin); }
+      if (bytes.length > 8 * 1024 * 1024) return json({ error: '单张照片最大 8MB' }, 413, origin);
+      const ct = /^image\/(jpeg|png|webp|avif|gif)$/.test(String(b?.content_type || '')) ? String(b.content_type) : 'image/jpeg';
+      const ext = ct.split('/')[1].replace('jpeg', 'jpg');
+      const safe = String(b?.filename || 'photo').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60);
+      const key = `photos/${sku.replace(/[^a-zA-Z0-9_-]/g, '_')}/${Date.now()}-${safe}.${ext}`;
+      await env.ASSETS.put(key, bytes, { httpMetadata: { contentType: ct } });
+      const photoUrl = `https://apixyong.ccwu.cc/media/${key}`;
+      const cols = (await tableInfo(env, 'product_images')).map(c => c.name);
+      const idCol = (await tableInfo(env, 'product_images')).find(c => c.name === 'id');
+      const row: any = {
+        product_id: prod.id, object_key: key, image_url: photoUrl, image_type: ct,
+        sort_order: Number(b?.sort_order ?? 99), is_cover: b?.set_cover ? 1 : 0,
+      };
+      if (idCol && idCol.type.includes('TEXT')) row.id = rid();
+      const keys = Object.keys(row).filter(k => cols.includes(k));
+      await env.DB.prepare(`INSERT OR IGNORE INTO product_images (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`)
+        .bind(...keys.map(k => row[k])).run();
+      if (b?.set_cover) await env.DB.prepare(`UPDATE products SET cover_url=? WHERE id=?`).bind(photoUrl, prod.id).run();
+      const m = await photoManifest(env);
+      const c = m.categories.find(x => x.sku === sku);
+      return json({
+        ok: true, sku, key, url: photoUrl, content_type: ct,
+        photo_count: c?.photo_count, category: c?.slug,
+        page_channel: 'GET /api/photos/manifest → 品类页 / 商城图集自动更新',
+        order: CATEGORY_ORDER,
+      }, 201, origin);
+    }
+    if (url.pathname === '/api/ops/photos' && request.method === 'GET') {
+      const m = await photoManifest(env);
+      const { results } = await env.DB.prepare(`SELECT * FROM product_images ORDER BY sort_order,id DESC LIMIT 200`).all<any>().catch(() => ({ results: [] as any[] }));
+      return json({ ok: true, ...m, uploaded: results }, 200, origin);
+    }
+    // 生成可写回仓库的网页数据源文件（照片 → 自动生成页面通道）
+    if (url.pathname === '/api/ops/photos/export' && request.method === 'GET') {
+      const m = await photoManifest(env);
+      const generated: Record<string, any> = {};
+      for (const c of m.categories) generated[c.sku] = { category: c.slug, name: c.name, cover: c.cover, photos: c.photos };
+      const jsonText = JSON.stringify({ order: CATEGORY_ORDER, generated_at: new Date().toISOString(), products: generated }, null, 2);
+      const csv = ['sku,category,cover,photos'].concat(m.categories.map(c => [c.sku, c.slug, c.cover, c.photos.join('|')].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))).join('\r\n');
+      return json({ ok: true, order: CATEGORY_ORDER, manifest: m, generated_json: jsonText, generated_csv: '\uFEFF' + csv,
+        write_to: ['apps/storefront/src/photos.generated.json', 'db/product-photos.csv'],
+        channel: '上传 → R2 + D1 → manifest → 页面自动更新；导出文件随 Git 集成部署固化' }, 200, origin);
+    }
+
+    // 清理验收测试订单（精确匹配已知订单号 + qa-%@example.com，绝不触碰真实客户订单）
+    if (url.pathname === '/api/ops/orders/cleanup' && request.method === 'POST') {
+      const out = await cleanupTestOrders(env);
+      await audit(env, (await resolveAccess(request, env))!, 'CLEANUP', url.pathname, `removed=${out.removed}`);
+      return json({ ok: true, ...out, policy: '仅清理验收测试订单与关联数据，真实客户订单不受影响' }, 200, origin);
+    }
+
     // ================= 权限管理（仅 owner） =================
     if (url.pathname === '/api/ops/access' && request.method === 'GET') {
       const acc = await resolveAccess(request, env);
@@ -2140,7 +2269,7 @@ export default {
         ).all<{name: string}>();
         const r2Result = await env.ASSETS.list({ limit: 1 });
         return json({
-          ok: true, version: '4.0.0', mode: 'read_only', checked_at: new Date().toISOString(),
+          ok: true, version: '4.1.0', mode: 'read_only', checked_at: new Date().toISOString(),
           role: (await resolveAccess(request, env))?.role,
           access: await opsPlatformProof(env),
           d1: { connected: true, database: 'xyong-db', table_count: tableResult.results.length, tables: tableResult.results.map(row => row.name) },

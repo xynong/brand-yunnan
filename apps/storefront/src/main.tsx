@@ -351,7 +351,7 @@ function App() {
   const [couponMsg, setCouponMsg] = useState('');
   const [form, setForm] = useState<ShippingForm>(emptyForm);
   const [placing, setPlacing] = useState(false);
-  const [orderResult, setOrderResult] = useState<{ order_no: string; total_usd: number } | null>(null);
+  const [orderResult, setOrderResult] = useState<{ order_no: string; total_usd: number; shipping_usd?: number; eta_days?: string; carrier?: string; email?: string } | null>(null);
   const [subEmail, setSubEmail] = useState('');
   const [subState, setSubState] = useState('');
   const [inquiry, setInquiry] = useState({ name: '', email: '', message: '' });
@@ -547,7 +547,11 @@ function App() {
       });
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || 'checkout failed');
-      setOrderResult({ order_no: data.order_no, total_usd: data.total_usd });
+      setOrderResult({
+        order_no: data.order_no, total_usd: data.total_usd,
+        shipping_usd: data.shipping_usd, eta_days: data.shipping_quote?.eta_days,
+        carrier: data.shipping_quote?.carrier, email: form.email,
+      });
       setCart([]);
       setView('done');
     } catch {
@@ -875,7 +879,14 @@ function App() {
             <div className="done-badge">✓</div>
             <p className="done-total"><span>{t.orderNoLabel}</span><code>{orderResult.order_no}</code></p>
             <p className="done-total"><span>{t.orderTotalLabel}</span><strong>{money(orderResult.total_usd, 'USD')}</strong></p>
+            {orderResult.shipping_usd !== undefined && (
+              <p className="done-note">运费 {money(orderResult.shipping_usd, 'USD')} · {orderResult.carrier || '国际配送'} · 预计 {orderResult.eta_days || '-'} 天</p>
+            )}
             <p className="done-note">{t.payPending}</p>
+            <p className="done-note">
+              <a href={`/track?no=${encodeURIComponent(orderResult.order_no)}&email=${encodeURIComponent(orderResult.email || '')}`}>查询订单与物流轨迹</a>
+              {' · '}<a href={`/support?no=${encodeURIComponent(orderResult.order_no)}&email=${encodeURIComponent(orderResult.email || '')}`}>客服支持</a>
+            </p>
             <button className="checkout" onClick={() => { setCartOpen(false); setView('cart'); setOrderResult(null); }}>
               {t.backShop}
             </button>
@@ -895,7 +906,9 @@ function App() {
           <button onClick={subscribe}>{t.subscribe}</button>
           {subState && <em>{subState}</em>}
         </span>
-        <a href="https://ops.xyong.ccwu.cc" target="_blank" rel="noreferrer">{t.opsEntry}</a>
+        <a href="/ops-console" target="_blank" rel="noreferrer">{t.opsEntry}</a>
+        <a href="/track" target="_blank" rel="noreferrer">订单查询</a>
+        <a href="/support" target="_blank" rel="noreferrer">客服支持</a>
       </footer>
     </div>
   );

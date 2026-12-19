@@ -29,7 +29,9 @@ if (existsSync(entry)) {
 const STATIC_FILES = [
   'assets', 'coffee.html', 'tea.html', 'truffle.html', 'oil.html',
   'console.html', 'ops.html', 'styles.css', 'main.js', 'favicon.svg',
-  'index.html', 'robots.txt', 'sitemap.xml'
+  'index.html', 'robots.txt', 'sitemap.xml',
+  // 运营与客户支持页面（随 Git 集成自动部署，不改变 Pages 项目配置）
+  'ops-console.html', 'track.html', 'support.html', 'photo-sync.js'
 ];
 
 if (existsSync(home)) {
