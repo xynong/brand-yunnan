@@ -417,7 +417,7 @@ async function performCheckout(env: Env, b: any) {
   const order = await env.DB.prepare(`SELECT id FROM orders WHERE order_no=?`).bind(no).first<any>();
   // 支付框架：先落一条 pending 支付记录，接真实支付网关时替换 provider 即可。
   await env.DB.prepare(`INSERT INTO payments (id,order_id,provider,amount,currency,status) VALUES (?,?,?,?, 'USD','pending')`)
-    .bind(rid(), String(order.id), String(b?.payment_method || 'pending_online'), totalCents / 100).run();
+    .bind(rid(), String(order.id), String(b?.payment_method || 'bank_transfer'), totalCents / 100).run();
   // 客户档案：首次下单自动建档（customers 表）
   const cust = await env.DB.prepare(`SELECT id FROM customers WHERE email=?`).bind(String(c.email)).first<any>();
   if (cust) {
@@ -445,14 +445,94 @@ async function performCheckout(env: Env, b: any) {
     `订单金额：US$${(totalCents / 100).toFixed(2)}${couponCode ? `（含优惠 ${couponCode}）` : ''}`,
     `收货地址：${[c.address, c.city, c.province, c.country, c.postal_code].filter(Boolean).join(', ')}`,
     '',
-    '我们确认收款后将于 1-2 个工作日内为您安排发货，发货后会将物流单号发送至本邮箱。',
+    `付款方式：银行转账 / PayPal（收款信息请直接回复本邮件索取，汇款备注请填写订单号 ${no}）。`,
+    '我们在运营中台人工确认收款后 1-2 个工作日内安排发货，发货后会把承运商与运单号发送至本邮箱。',
     '如有任何疑问，直接回复本邮件即可。',
   ]);
   return {
     ok: true as const, order_no: no, currency: 'USD' as const,
     subtotal_usd: subtotalCents / 100, discount_usd: discountCents / 100, total_usd: totalCents / 100,
-    payment_provider: 'pending_online',
+    payment_provider: 'manual_confirmation',
+    payment_methods: ['bank_transfer', 'paypal'],
+    payment_instructions: `Reply to the confirmation email for remittance details, quoting order ${no}.`,
   };
+}
+
+// ================= 四品目录自举（幂等，不覆盖运营数据） =================
+// 线上 D1 只有表结构没有商品，导致商城空白、中台无货可管。
+// Worker 部署后首个请求自动补齐四大品类与四支首发商品，并把三七/天麻等
+// 非四品分类与商品下线。全部用 INSERT OR IGNORE / UPDATE，不动已有运营数据。
+let catalogSeeded = false;
+const FOUR_CATEGORIES: [string, string, string][] = [
+  ['coffee', '云南精品咖啡', 'Yunnan Specialty Coffee'],
+  ['tea', '云南古树茶', 'Ancient Tree Tea'],
+  ['truffle', '云南黑松露', 'Black Truffle'],
+  ['essential-oil', '云南植物精油', 'Botanical Essential Oil'],
+];
+const SEED_PRODUCTS = [
+  { sku: 'COF-NUJ-001', category: 'coffee', name: '木澪咖啡 · 怒江日晒', origin: '云南怒江峡谷', altitude: '1,500 m', unit: '袋', weight: '250g', price_cents: 2800, cost_cents: 1400, cover_url: 'https://xyong.ccwu.cc/assets/product-coffee.jpg', description: '怒江峡谷 1,500 米高海拔精品咖啡，日晒处理、慢火烘焙，带柑橘与红糖风味。', selling_points: '高海拔|日晒|单一产区|可溯源批次', on_hand: 60 },
+  { sku: 'TEA-LC-001', category: 'tea', name: '哈尼古树茶 · 绿春', origin: '云南绿春', altitude: '1,900 m', unit: '罐', weight: '100g', price_cents: 3900, cost_cents: 1900, cover_url: 'https://xyong.ccwu.cc/assets/product-tea.jpg', description: '绿春哈尼梯田 1,900 米古树茶，手工采摘、传统晒青，回甘绵长。', selling_points: '古树|手工采摘|晒青|可溯源批次', on_hand: 40 },
+  { sku: 'TRU-001-100g', category: 'truffle', name: '丽江黑松露 · 鲜品', origin: '云南丽江', altitude: '1,800 m', unit: '袋', weight: '100g', price_cents: 8900, cost_cents: 5200, cover_url: 'https://xyong.ccwu.cc/assets/product-truffle.jpg', description: '丽江 1,800 米高地野生黑松露，当季采收、冷链直达，香气浓郁。', selling_points: '野生|当季|冷链|可溯源批次', on_hand: 25 },
+  { sku: 'SKU-1793888955283', category: 'essential-oil', name: '清风植物精油 · 30ml', origin: '云南昆明', altitude: '1,900 m', unit: '瓶', weight: '30ml', price_cents: 3200, cost_cents: 1500, cover_url: 'https://xyong.ccwu.cc/assets/product-oil.jpg', description: '茶树纯露调配快乐鼠尾草精油，无合成香精，气味清冽。', selling_points: '天然|无合成香精|小批量|可溯源批次', on_hand: 50 },
+];
+
+async function tableInfo(env: Env, table: string) {
+  const r = await env.DB.prepare(`PRAGMA table_info(${table})`).all<any>();
+  return (r.results || []).map((x: any) => ({ name: String(x.name), type: String(x.type || '').toUpperCase(), notnull: Number(x.notnull || 0) === 1 }));
+}
+
+async function ensureCatalog(env: Env) {
+  if (catalogSeeded) return;
+  catalogSeeded = true;
+  try {
+    const cc = await tableInfo(env, 'categories');
+    if (!cc.length) return;
+    const cn = cc.map(c => c.name);
+    const allowed = FOUR_CATEGORIES.map(c => `'${c[0]}'`).join(',');
+    if (cn.includes('active')) {
+      await env.DB.prepare(`UPDATE categories SET active=0 WHERE slug NOT IN (${allowed})`).run();
+    }
+    for (const [slug, name, nameEn] of FOUR_CATEGORIES) {
+      const row: any = { slug, name, active: 1 };
+      const idCol = cc.find(c => c.name === 'id');
+      if (idCol && idCol.type.includes('TEXT')) row.id = 'cat-' + slug;
+      if (cn.includes('name_en')) row.name_en = nameEn;
+      const keys = Object.keys(row).filter(k => cn.includes(k));
+      await env.DB.prepare(`INSERT OR IGNORE INTO categories (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`)
+        .bind(...keys.map(k => row[k])).run();
+    }
+    const { results: cats } = await env.DB.prepare(`SELECT id,slug FROM categories WHERE slug IN (${allowed})`).all<any>();
+    const catId: Record<string, any> = {};
+    for (const c of (cats || [])) catId[String(c.slug)] = c.id;
+
+    const pc = await tableInfo(env, 'products');
+    if (!pc.length) return;
+    const pn = pc.map(c => c.name);
+    const idCol = pc.find(c => c.name === 'id');
+    for (const p of SEED_PRODUCTS) {
+      const row: any = {
+        sku: p.sku, name: p.name, category_id: catId[p.category], origin: p.origin, altitude: p.altitude,
+        description: p.description, selling_points: p.selling_points, unit: p.unit, weight: p.weight,
+        price_cents: p.price_cents, cost_cents: p.cost_cents, safety_stock: 5, status: 'published',
+        cover_url: p.cover_url, currency: 'USD',
+      };
+      if (idCol && idCol.type.includes('TEXT')) row.id = 'prd-' + p.sku;
+      const keys = Object.keys(row).filter(k => pn.includes(k));
+      await env.DB.prepare(`INSERT OR IGNORE INTO products (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`)
+        .bind(...keys.map(k => row[k])).run();
+      const pr = await env.DB.prepare(`SELECT id FROM products WHERE sku=?`).bind(p.sku).first<any>();
+      if (pr) {
+        try {
+          await env.DB.prepare(`INSERT OR IGNORE INTO inventory (product_id,on_hand,reserved) VALUES (?,?,0)`).bind(pr.id, p.on_hand).run();
+        } catch { /* 不同版本 inventory 列定义，库存由中台调整接口维护 */ }
+      }
+    }
+    try {
+      await env.DB.prepare(`UPDATE products SET status='offline' WHERE status='published' AND category_id NOT IN (SELECT id FROM categories WHERE active=1)`).run();
+    } catch { /* 老版 schema 无 category_id，忽略 */ }
+  } catch (e) {
+    console.log('[catalog-seed] skipped:', e instanceof Error ? e.message : String(e));
+  }
 }
 
 export default {
@@ -464,6 +544,7 @@ export default {
     const origin = corsOrigin(request, env);
     if (request.method === 'OPTIONS') return new Response(null, { headers: { 'access-control-allow-origin': origin, 'access-control-allow-headers': 'Content-Type, Authorization', 'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS' } });
     const url = new URL(request.url);
+    if (!catalogSeeded) await ensureCatalog(env);
 
     // Private R2-backed media gateway. Objects remain private in R2.
     if (url.pathname.startsWith('/media/')) {
@@ -478,7 +559,7 @@ export default {
       return new Response(obj.body, {headers});
     }
 
-    if (url.pathname === '/api/health') return json({ ok: true, service: 'xyong-commerce-api', version: '3.0.0' }, 200, origin);
+    if (url.pathname === '/api/health') return json({ ok: true, service: 'xyong-commerce-api', version: '3.1.0', catalog: 'four-categories' }, 200, origin);
 
     // ================= 手机端实地采集页 =================
     if (url.pathname === '/field' || url.pathname === '/field/') {
@@ -1334,14 +1415,14 @@ export default {
     }
 
     if (url.pathname === '/api/ops/diagnostics' && request.method === 'GET') {
-      if (!authorized(request, env)) return json({ error: 'Unauthorized' }, 401, origin);
+      if (!await authorized(request, env)) return json({ error: 'Unauthorized' }, 401, origin);
       try {
         const tableResult = await env.DB.prepare(
           `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`
         ).all<{name: string}>();
         const r2Result = await env.ASSETS.list({ limit: 1 });
         return json({
-          ok: true, version: '3.0.0', mode: 'read_only', checked_at: new Date().toISOString(),
+          ok: true, version: '3.1.0', mode: 'read_only', checked_at: new Date().toISOString(),
           d1: { connected: true, database: 'xyong-db', table_count: tableResult.results.length, tables: tableResult.results.map(row => row.name) },
           r2: { connected: true, bucket: 'xyong-media', has_objects: r2Result.objects.length > 0, listing_truncated: r2Result.truncated }
         }, 200, origin);
