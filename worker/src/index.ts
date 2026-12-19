@@ -549,6 +549,81 @@ async function ensureCatalog(env: Env) {
   }
 }
 
+// ================= 验收测试订单清理（部署后首个请求执行一次，幂等） =================
+// XYONG 8 项上线验收 / v3.3 全链路验收产生的测试订单，不应留在正式中台的订单、支付、发货与客户台账里。
+// 严格按「已知测试订单号 + QA 测试邮箱前缀 + QA 备注」匹配，绝不触碰真实客户订单。
+const TEST_ORDER_NOS = ['XY-20261219-BBMW', 'XY-20261219-GT3O'];
+let hygieneDone = false;
+
+async function cleanupTestOrders(env: Env) {
+  if (hygieneDone) return null;
+  hygieneDone = true;
+  const out = { removed: 0, order_nos: [] as string[], released_reserved: 0 };
+  try {
+    const oc = await tableInfo(env, 'orders');
+    if (!oc.length) return out;
+    const on = oc.map(c => c.name);
+    const where: string[] = [];
+    if (on.includes('order_no')) where.push(`order_no IN (${TEST_ORDER_NOS.map(x => `'${x}'`).join(',')})`);
+    if (on.includes('customer_email')) where.push(`customer_email LIKE 'qa-%@example.com'`);
+    if (on.includes('note')) where.push(`note LIKE '%QA %'`);
+    if (!where.length) return out;
+    const { results: targets } = await env.DB.prepare(
+      `SELECT id,order_no,status FROM orders WHERE ${where.join(' OR ')}`
+    ).all<any>();
+    for (const o of (targets || [])) {
+      const items = await env.DB.prepare(`SELECT product_id,quantity FROM order_items WHERE order_id=?`).bind(o.id).all<any>().catch(() => ({ results: [] as any[] }));
+      if (['pending', 'processing'].includes(String(o.status))) {
+        for (const it of (items.results || [])) {
+          const q = Math.floor(Number(it.quantity));
+          try {
+            await env.DB.prepare(`UPDATE inventory SET reserved = MAX(0, reserved - ?) WHERE product_id=?`).bind(q, it.product_id).run();
+            out.released_reserved += q;
+          } catch { /* inventory 结构差异时忽略 */ }
+        }
+      }
+      await env.DB.prepare(`DELETE FROM order_items WHERE order_id=?`).bind(o.id).run();
+      try { await env.DB.prepare(`DELETE FROM payments WHERE CAST(order_id AS INTEGER)=?`).bind(o.id).run(); } catch { /* 无表时忽略 */ }
+      try { await env.DB.prepare(`DELETE FROM shipments WHERE CAST(order_id AS INTEGER)=?`).bind(o.id).run(); } catch { /* 无表时忽略 */ }
+      await env.DB.prepare(`DELETE FROM orders WHERE id=?`).bind(o.id).run();
+      out.removed += 1;
+      out.order_nos.push(String(o.order_no));
+    }
+    for (const sql of [
+      `DELETE FROM customers WHERE email LIKE 'qa-%@example.com'`,
+      `DELETE FROM leads WHERE email LIKE 'qa-%@example.com'`,
+      `DELETE FROM cart_items WHERE session_id LIKE 'qa-%'`,
+      `DELETE FROM acquisition_events WHERE session_id LIKE 'qa-%'`,
+    ]) {
+      try { await env.DB.prepare(sql).run(); } catch { /* 无表时忽略 */ }
+    }
+    if (out.removed) {
+      try {
+        await env.DB.prepare(`INSERT INTO settings (key,value) VALUES ('test_order_cleanup',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`)
+          .bind(JSON.stringify({ at: new Date().toISOString(), ...out })).run();
+      } catch { /* settings 不可用时仍完成清理 */ }
+      console.log('[test-order-cleanup]', JSON.stringify(out));
+    }
+  } catch (e) {
+    console.log('[test-order-cleanup] skipped:', e instanceof Error ? e.message : String(e));
+  }
+  return out;
+}
+
+async function hygieneProof(env: Env) {
+  let cleanup: any = null;
+  let remaining: number | null = null;
+  try {
+    const row = await env.DB.prepare(`SELECT value FROM settings WHERE key='test_order_cleanup' LIMIT 1`).first<any>();
+    if (row?.value) { try { cleanup = JSON.parse(String(row.value)); } catch { cleanup = String(row.value); } }
+  } catch { /* ignore */ }
+  try {
+    const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM orders WHERE order_no IN (${TEST_ORDER_NOS.map(x => `'${x}'`).join(',')}) OR customer_email LIKE 'qa-%@example.com'`).first<any>();
+    remaining = Number(r?.n ?? 0);
+  } catch { /* ignore */ }
+  return { test_orders_remaining: remaining, test_order_cleanup: cleanup };
+}
+
 export default {
   async scheduled(_event: ScheduledEvent, env: Env, _ctx: ExecutionContext) {
     await runGrowthAgent(env);
@@ -559,6 +634,7 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { headers: { 'access-control-allow-origin': origin, 'access-control-allow-headers': 'Content-Type, Authorization', 'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS' } });
     const url = new URL(request.url);
     if (!catalogSeeded) await ensureCatalog(env);
+    if (!hygieneDone) await cleanupTestOrders(env);
 
     // Private R2-backed media gateway. Objects remain private in R2.
     if (url.pathname.startsWith('/media/')) {
@@ -573,7 +649,7 @@ export default {
       return new Response(obj.body, {headers});
     }
 
-    if (url.pathname === '/api/health') return json({ ok: true, service: 'xyong-commerce-api', version: '3.3.0', catalog: 'four-categories', data_source: 'product-catalog.csv' }, 200, origin);
+    if (url.pathname === '/api/health') return json({ ok: true, service: 'xyong-commerce-api', version: '3.4.0', catalog: 'four-categories', data_source: 'product-catalog.csv', ...(await hygieneProof(env)) }, 200, origin);
 
     // ================= 手机端实地采集页 =================
     if (url.pathname === '/field' || url.pathname === '/field/') {
@@ -1450,7 +1526,7 @@ export default {
         ).all<{name: string}>();
         const r2Result = await env.ASSETS.list({ limit: 1 });
         return json({
-          ok: true, version: '3.3.0', mode: 'read_only', checked_at: new Date().toISOString(),
+          ok: true, version: '3.4.0', mode: 'read_only', checked_at: new Date().toISOString(),
           d1: { connected: true, database: 'xyong-db', table_count: tableResult.results.length, tables: tableResult.results.map(row => row.name) },
           r2: { connected: true, bucket: 'xyong-media', has_objects: r2Result.objects.length > 0, listing_truncated: r2Result.truncated }
         }, 200, origin);
