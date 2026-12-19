@@ -237,3 +237,44 @@
 ### 9-E. 下一步
 
 保持纯校验路线，不做直传、不改 Pages 项目配置。待用户贴入其手动验收结果后，与 9-B 表逐项比对（重点核对 `/sitemap.xml`、`/console.html`、`/ops.html` 与 `/shop/`）；若确认 Git 集成未触发，再按需选择网页上传或 PAT 推送把 16 个文件提交到 `main`，随后复跑 8 项验收并更新本节。
+
+## 十、四品上架与运营链路验收（2026-12-19 17:45 UTC+8）
+
+用户新要求：只上架四个产品，删除文山三七与野生天麻，先跑通产品；同时补齐支付、物流配送、中台、后端，解决「怎么运营管理和产品上架」。
+
+### 10-A. 代码与部署
+
+推送 commit `98cfeb9`（`feat: 四品上架自举 + 下线三七天麻 + 支付/物流闭环 + 鉴权修复 (v3.1.0)`），3 个文件变更 + 1 个新增文档 `shared/OPERATIONS_GUIDE.md`。Cloudflare Git 集成自动部署：
+
+| 检查项 | 结果 |
+| --- | --- |
+| `Cloudflare Pages`（xyong-store） | success @ 09:42:19Z，预览 `14da21c7.xyong-store.pages.dev` |
+| `Workers Builds: xyong-commerce-api` | success @ 09:42:52Z |
+| `Build & QA` 纯校验工作流 | Build & verify frontends / Production API smoke test 均 success |
+
+### 10-B. 实测验收表
+
+| # | 项 | 实测 | 判定 |
+| --- | --- | --- | --- |
+| 1 | `/api/health` | `{"ok":true,"service":"xyong-commerce-api","version":"3.1.0","catalog":"four-categories"}` | ✅ 新 Worker 已部署 |
+| 2 | `/api/store/products` | **4 支商品**，四品类 `tea/coffee/truffle/essential-oil`，价格 39/28/89/32 USD，库存 40/60/25/50 | ✅ 四品上架 |
+| 3 | 正式域名 `/shop/` | 四个品类筛选（Coffee / Ancient Tree Tea / Black Truffle / Botanical Essential Oil），四张商品卡带价格与 Add to cart | ✅ 跑通产品 |
+| 4 | 三七 / 天麻 | 商城筛选、商品列表、D1 分类（非四品 `active=0`）、非四品在售商品 `offline` 四处均无 | ✅ 已删除 |
+| 5 | `/api/ops/diagnostics` 未带鉴权 | **401**（修复前因漏 `await` 恒返回 200 并暴露 36 张表名） | ✅ 鉴权漏洞已修 |
+| 6 | 购物车 `POST/GET /api/cart` | 201 `{"ok":true,"quantity":1}`；GET 返回 COF-NUJ-001 / US$28 / 库存 60 | ✅ |
+| 7 | 结账 `POST /api/checkout` | 201，订单号 `XY-20261219-GT3O`，`total_usd=28`，`payment_provider=manual_confirmation`，`payment_methods=[bank_transfer,paypal]` | ✅ |
+| 8 | 库存联动 | 下单后 COF-NUJ-001 可售 60 → 59（reserved +1） | ✅ |
+| 9 | 中台入口 | `ops.xyong.ccwu.cc` 返回「XYONG Operations Center」管理密码登录页 | ✅ 已部署，凭访问码进入 12 个模块 |
+| 10 | 支付 / 物流 / 后端 | 订单、payments、shipments、发货邮件、中台确认收款与填运单接口均在（详见 `shared/OPERATIONS_GUIDE.md`） | ✅ 链路可用 |
+
+### 10-C. 端到端测试订单
+
+`qa-20261219-e9cac5be` → 加购商品 id=27（COF-NUJ-001）→ 结账 `XY-20261219-GT3O`（US$28，QA Test / qa-test@example.com）。该订单为**上线验收测试数据**，会真实出现在中台「订单 / 发货」与「支付」页，可在中台手动取消或标记处理。
+
+### 10-D. 结论与待办
+
+- 代码侧此前已具备完整的后端与中台，`/api/store/products` 空数组与商城空白的根因是 **D1 没有商品数据、线上跑的是旧版商城**；本版用 Worker 自举 seed（幂等）+ Git 集成自动部署解决，未改动 Pages 项目配置。
+- 支付当前为**免费可运营的人工确认收款**（银行转账 / PayPal + 中台确认收款 → 发货），不是在线支付网关；接 Stripe/PayPal 需商户账号与密钥，接口位与 webhook 预留好，替换 provider 即可，订单与库存联动无需改动。
+- 物流配送由 `shipments` 表 + 中台填承运商/运单号 + 自动发货邮件承载；运费与跨境关税暂不自动计算，需人工报价。
+- 后续待办：在中台「密钥」页确认/更换访问码；补齐合规档案与采购数据；正式收款网关接入；测试订单清理。
+
