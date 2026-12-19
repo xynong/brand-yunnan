@@ -1,4 +1,4 @@
-# 四品上架与运营履约手册（v3.3.0 · CSV 数据驱动）
+# 四品上架与运营履约手册（v3.5.0 · 目录 + 采购双 CSV 数据驱动）
 
 > 目标：只卖四大产品线 — 云南精品咖啡、云南古树茶、云南黑松露、云南植物精油。
 > 文山三七、野生天麻已下线；商城品类、后端分类与中台下拉统一为四品。
@@ -15,9 +15,9 @@
 | --- | --- | --- |
 | `COF-NUJ-001` | `real_sourcing` | 资料库「产品采购数据」真实表：云蔓庄园 1,500m、铁皮卡/水洗/浅烘、杯测 89、含水率 11.5%、18 目、瑕疵率 3%、30kg 麻袋、有机转换认证 375OP2501270、风味坚果/桂圆/蜂蜜/柠檬 |
 | `TRU-001-100g` | `real_creative` | 资料库黑松露「广告设计 + 实拍照片」：自然生长、严选品质、产地溯源、美食灵感；4 张实拍图集 |
-| `TEA-LC-001`、`SKU-1793888955283` | `placeholder` | 广告文案 + 实拍照片可用，采购数据待你补充 |
+| `TEA-LC-001`、`SKU-1793888955283` | `placeholder_sourcing` | 广告文案 + 实拍照片可用；采购明细已入后端 D1，产地/供应商/单价等待补 |
 
-售价/成本/库存仍为占位值（28/39/89/32 USD），等你补真实数值；`data_status` 列标明每行状态。
+售价/成本/库存仍为占位值（28/39/89/32 USD），等你按采购单据补真实数值；`data_status` 列标明每行状态。
 
 **CSV 19 列**：`sku,name,name_en,category,origin,origin_en,altitude,unit,weight,price_usd,cost_usd,on_hand,status,description,description_en,selling_points,cover_url,gallery,data_status`
 `gallery` 用 `|` 分隔多个图片 URL，第一张为主图缩略图；10 张图片均已验证 200 可用。
@@ -42,6 +42,37 @@ git add -A && git commit -m "data: 更新产品真实数据" && git push origin 
 - 中台「商品」页直接改价/库存/描述/上下架，保存即时生效；新增 SKU 的英文文案可用 CSV 的 `name_en`/`description_en` 列补齐。
 - 有访问码时 `python scripts/sync-catalog.py`（需 `~/.xyong_admin` 或 `XYONG_ADMIN_TOKEN`），按 SKU 调 `POST /api/ops/products` 即时同步。
 
+## 〇之二、采购明细驱动：唯一数据源 `db/procurement.csv`
+
+**网站后端的产品购进与库存存在数据，已不再是静态占位**：采购明细与资料库「云南特色产品 · 采购工作台」
+的产品采购数据表同字段、同口径，形成第二条 CSV 数据链。
+
+```text
+db/procurement.csv（20 列，采购平台 11 字段 + 后端扩展字段）
+  → python scripts/sync-procurement.py --check / --generate
+  → worker/src/procurement.generated.ts（4 张采购单 / 10 张实拍照片 / 175 入库单位）
+  → push main → Cloudflare 自动部署
+  → Worker ensureProcurement() 幂等自举：
+       procurement_orders  采购单 / 购进记录（完整字段统一落在 notes JSON，兼容新旧 D1 schema）
+       inventory_events    purchase_receipt 入库事件（按采购单号幂等，不重复入库）
+       inventory.on_hand   库存存在数据以真实采购数量为准
+       product_images      一体化实拍照片写入 D1 商品图集
+  → 中台「采购入库」页 /api/ops/procurement 与 health.procurement 凭证可查
+```
+
+采购平台字段：`产品名称 / 产品类别 / 产地 / 规格要点 / 采购状态 / 供应商 / 采购单价(¥) /
+起订量 / 认证情况 / 备注 / 实拍照片`；后端扩展：`采购单号 / SKU / 入库数量 / 入库单位 /
+入库日期 / 批次号 / 成本USD / 售价USD / 数据状态`。
+`实拍照片` 与目录 CSV 的 `gallery` 由 `--check` 强制校验一致，避免两套数据打架。
+
+**古树茶与精油的采购明细已补上**：两品各有采购单号（`PO-20261219-TEA`、`PO-20261219-OIL`）、
+批次、入库数量、真实站点实拍照片与数据状态；产地、供应商、单价、认证等商务字段不编造，
+留空并列入 `待补数据清单与字段统一说明.md` / `产品产地采集数据_填写清单.csv`，填完按同一条链同步即可。
+
+**补真实产地采集数据的标准动作**：编辑 `产品产地采集数据_填写清单.csv` → 合并进 `db/procurement.csv`
+（列完全一致）→ `python scripts/sync-procurement.py --generate` → push main → D1 采购单按 REV 受控更新。
+也可用手机端 `/field` 实地采集页拍照并传检测报告，字段口径相同。
+
 ## 一、首发四支商品（CSV → D1 自动上架）
 
 | SKU | 品类 | 商品 | 售价 | 首发库存 | 图集 | 数据状态 |
@@ -61,7 +92,7 @@ git add -A && git commit -m "data: 更新产品真实数据" && git push origin 
 - 地址：https://ops.xyong.ccwu.cc （Pages 项目 `xyong-ops`）
 - 登录：输入运营访问码（`ADMIN_TOKEN`；D1 `settings.admin_token` 优先），以 `Bearer` 传给 API
 - 登录后「密钥」页可查看/更换访问码；更换后立即生效，请妥善保管
-- 12 个模块：概览、商品、订单/发货、支付、客户、线索/订阅、优惠券、邮箱/表单、产品采集、实地采集、AI 工作区、密钥
+- 13 个模块：概览、商品、采购入库、订单/发货、支付、客户、线索/订阅、优惠券、邮箱/表单、产品采集、实地采集、AI 工作区、密钥
 
 ## 三、商品上架（三种方式）
 
@@ -70,6 +101,7 @@ git add -A && git commit -m "data: 更新产品真实数据" && git push origin 
 3. **「实地采集」**：手机打开 `https://apixyong.ccwu.cc/field` 输入访问码，产地拍照/传检测报告 → 中台审核 → 一键转商品草稿。
 
 后端接口：`GET/POST /api/ops/products`、`PATCH /api/ops/products/:id`、`POST /api/ops/inventory/adjust`、
+`GET /api/ops/procurement`（采购单 / 入库事件 / 库存 / 实拍照片凭证）、
 `POST /api/ops/import`、`GET /api/store/products`（公开，只返回 `published` 且分类 `active=1`）。
 
 ## 四、支付链路（免费、可立即运营）
@@ -108,7 +140,7 @@ shipment_status。运费与关税目前不自动计算，跨境报价可在中�
 公开：health、store/products、cart(GET/POST/DELETE)、checkout、coupons/validate、subscribe、contact、
 acquisition/event、leads、field/ping、field/reports、field 采集页、media 网关。
 运营（Bearer 鉴权）：dashboard、orders、payments、customers、leads、coupons、reviews、products、
-inventory/adjust、import、growth、agent、assets、mail、smtp、field/reports、diagnostics、token。
+inventory/adjust、procurement、import、growth、agent、assets、mail、smtp、field/reports、diagnostics、token。
 存储：D1 `xyong-db`（36 表）、R2 `xyong-media`、send_email 绑定、每日 02:00 UTC 增长 Agent Cron。
 
 ## 七、本版修复
@@ -126,3 +158,18 @@ inventory/adjust、import、growth、agent、assets、mail、smtp、field/report
 - 引入每行 REV 哈希的受控 upsert：改 CSV 才覆盖，中台手工改动不被部署抹掉。
 - 商城新增 `ProductGallery` 实拍图集（主图 + 缩略图点击切换），10 张图片全部验证 200。
 - `/api/store/products` 富化中英名称/描述、产地英文、图集、数据状态；health 版本 `3.3.0`。
+
+### v3.4.0（清理验收测试订单）
+
+- 部署后幂等自举删除 8 项验收 / v3.3 全链路验收产生的 `XY-20261219-BBMW`、`XY-20261219-GT3O` 两条测试订单，
+  同时删掉关联的订单项、支付、发货、QA 客户/线索/购物车/采集事件，并释放预留库存。
+- 只按已知测试订单号 + `qa-%@example.com` + QA 备注匹配，绝不动真实客户订单；
+  `/api/health` 增加 `test_orders_remaining` 与 `test_order_cleanup` 公开凭证。
+
+### v3.5.0（采购明细驱动的产品购进与库存存在数据）
+
+- 新建 `db/procurement.csv`（采购平台 11 字段 + 后端扩展字段）与 `scripts/sync-procurement.py` 生成通道。
+- Worker `ensureProcurement()` 把采购单、入库事件、库存数量、实拍照片幂等写入 D1；完整字段统一落 `notes` JSON 兼容新旧 schema。
+- 古树茶与植物精油补齐采购明细行（采购单号、批次、入库数量、真实照片），商务字段留空待用户按清单填，不编造。
+- 中台新增「采购入库」页与 `GET /api/ops/procurement`；health 增加 `procurement` 凭证（采购单数、入库事件、在库数量、照片数）。
+- 目录 CSV 两品数据状态由 `placeholder` 升级为 `placeholder_sourcing`，与采购明细口径一致。

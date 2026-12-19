@@ -337,3 +337,46 @@ WebFetch 在本轮仍拿到与本机 `Invoke-WebRequest` 不同的缓存版本�
 - 支付仍为免费可运营的人工确认收款（银行转账 / PayPal + 中台确认收款 → 发货），接在线网关需商户账号与密钥。
 - 后续待办：补真实数据并复跑本节验收、清理两条测试订单、补齐合规档案与采购数据、给中台「密钥」页确认访问码。
 
+## 十二、待补清单 / 测试订单清理 / 采购入库全链路验收（2026-12-19 20:30 UTC+8，v3.4.0 → v3.5.0）
+
+用户要求按顺序：① 整理待补产地采集数据清单；② 清理 XYONG 8 项验收的测试订单；③ 古树茶与精油采购明细补齐，
+用采购平台表格字段统一数据、用一体化真实产品数据与照片，并真实完成网站后端的产品购进与库存存在数据。
+
+### 12-A. 三步交付
+
+| 步骤 | 交付 | 落地 |
+| --- | --- | --- |
+| ① 清单 | `产品产地采集数据_填写清单.csv`（4 行 × 20 列，可填模板）、`待补数据清单与字段统一说明.md`（11 字段字典 + 逐品缺项 + 填写规范 + 落库链路） | 工作区，字段与资料库采购工作台 `qgG7ykfCYti0dIBVGES1RL` 完全一致 |
+| ② 清理 | commit `6625f67` / v3.4.0：部署后幂等 `cleanupTestOrders()`，精确删除 2 条 QA 订单及关联数据、释放预留库存，health 公开凭证 | 已实测完成 |
+| ③ 采购 | commit `d45cc50` / v3.5.0：`db/procurement.csv` + `scripts/sync-procurement.py` + `worker/src/procurement.generated.ts` + Worker `ensureProcurement()` + `/api/ops/procurement` + 中台「采购入库」页 | 已实测完成 |
+
+采购明细字段统一：采购平台 11 字段（产品名称/产品类别/产地/规格要点/采购状态/供应商/采购单价/起订量/
+认证情况/备注/实拍照片）+ 后端扩展（采购单号/SKU/入库数量/入库单位/入库日期/批次号/成本USD/售价USD/数据状态）。
+古树茶 `PO-20261219-TEA`、精油 `PO-20261219-OIL` 已建采购单、批次、入库数量、真实站点实拍照片；
+产地、供应商、单价、认证等商务字段不编造，留空并列入填写清单，等真实产地采集数据替换。
+完整字段统一落在 `procurement_orders.notes` JSON（兼容新旧 D1 schema），`--check` 强制校验照片与目录 `gallery` 一致。
+
+### 12-B. 实测验收表（正式域名，cache-buster `v=20261219f`）
+
+| # | 项 | 实测 | 判定 |
+| --- | --- | --- | --- |
+| 1 | CI / 部署 | commit `d45cc50` 的 7 个 check-runs 全部 success（Cloudflare Pages、Workers Builds、deploy、build、Build & verify frontends、Production API smoke test、report-build-status） | ✅ |
+| 2 | `/api/health` | `version=3.5.0`；`test_orders_remaining=0`；`test_order_cleanup={removed:2, order_nos:[XY-20261219-GT3O, XY-20261219-BBMW], released_reserved:2}` | ✅ 清理完成 |
+| 3 | 后端采购凭证 | `procurement={purchase_orders:4, receipt_events:4, inventory_units:175, catalog_photos:10, pending_sourcing:2}`；`units_by_po` = COF 60 / TEA 40 / TRU 25 / OIL 50 | ✅ 购进与存在数据落 D1 |
+| 4 | `/api/store/products` | 4 支商品；`COF-NUJ-001` available 60（清理前 58）、`TEA-LC-001` 40、`TRU-001-100g` 25、`SKU-1793888955283` 50；两品 `data_status=placeholder_sourcing` | ✅ 库存恢复、状态升级 |
+| 5 | 实拍照片 | 10 个图片 URL 全部 200（含 `product-truffle2/4.jpg` 与各 `region-*.webp`） | ✅ |
+| 6 | 鉴权 | `/api/ops/procurement`、`/api/ops/diagnostics` 未鉴权均 401 | ✅ 新接口未越权 |
+| 7 | 系统页与 SEO | `/console`、`/ops`、`/sitemap.xml`（961 B）、`/robots.txt`、`/shop/` 均 200 | ✅ |
+| 8 | 生成脚本 | `sync-procurement.py --check`：4 行采购明细、真实 2 行、待补 2 行、照片 10 张、入库合计 175 单位；`--generate` 输出 4 个 REV | ✅ |
+
+### 12-C. 已知限制与后续
+
+- **中台前端线上仍是旧版**：`xyong-ops` 为 Direct Upload 部署源，不随 GitHub Git 集成自动构建。
+  源码已新增「采购入库」模块（第 13 个模块）并通过 CI 的 `Build & verify frontends` 编译校验，
+  但线上 `https://ops.xyong.ccwu.cc` 的 bundle `/assets/index-DvPH78YN.js` 仍不含「采购入库」与 `/api/ops/procurement`。
+  按「别动 Pages 项目」约束未改变其部署源；如需线上中台可见，需用户明确授权后上传 `apps/ops/dist` 或改 Git 集成。
+  后端 `/api/ops/procurement` 与 health 凭证已上线可用，不影响数据真实性。
+- 待用户按清单补：古树茶/精油的产地、规格、供应商、单价、起订量、认证；黑松露具体采购产地与等级；
+  四品真实售价/成本/库存数值；合规文件 8 条扫描件；测试订单已清，无需再处理。
+- 中台访问码（`ADMIN_TOKEN`）仍需用户在「密钥」页确认；本轮清理与入库均走零凭据的部署自举通道。
+
