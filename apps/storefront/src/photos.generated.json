@@ -1,0 +1,49 @@
+{
+  "order": [
+    "coffee",
+    "tea",
+    "truffle",
+    "essential-oil"
+  ],
+  "generated_at": "2026-12-19T13:39:43.734Z",
+  "products": {
+    "COF-NUJ-001": {
+      "category": "coffee",
+      "name": "云南精品咖啡",
+      "cover": "https://xyong.ccwu.cc/assets/product-coffee.jpg",
+      "photos": [
+        "https://xyong.ccwu.cc/assets/product-coffee.jpg",
+        "https://xyong.ccwu.cc/assets/region-coffee.webp"
+      ]
+    },
+    "TEA-LC-001": {
+      "category": "tea",
+      "name": "云南古树茶",
+      "cover": "https://xyong.ccwu.cc/assets/product-tea.jpg",
+      "photos": [
+        "https://xyong.ccwu.cc/assets/product-tea.jpg",
+        "https://xyong.ccwu.cc/assets/region-tea.webp"
+      ]
+    },
+    "TRU-001-100g": {
+      "category": "truffle",
+      "name": "云南黑松露",
+      "cover": "https://xyong.ccwu.cc/assets/product-truffle.jpg",
+      "photos": [
+        "https://xyong.ccwu.cc/assets/product-truffle.jpg",
+        "https://xyong.ccwu.cc/assets/product-truffle2.jpg",
+        "https://xyong.ccwu.cc/assets/product-truffle4.jpg",
+        "https://xyong.ccwu.cc/assets/region-truffle.webp"
+      ]
+    },
+    "SKU-1793888955283": {
+      "category": "essential-oil",
+      "name": "云南植物精油",
+      "cover": "https://xyong.ccwu.cc/assets/product-oil.jpg",
+      "photos": [
+        "https://xyong.ccwu.cc/assets/product-oil.jpg",
+        "https://xyong.ccwu.cc/assets/region-oil.webp"
+      ]
+    }
+  }
+}

@@ -73,7 +73,7 @@ tr:hover td{background:#fafcfb}.mono{font-family:ui-monospace,Consolas,monospace
 <script>
 const API='https://apixyong.ccwu.cc';
 const TABS=[
- ['home','运营总览'],['analytics','分析数据'],['photos','照片 / 页面更新'],['orders','订单 / 发货'],['shipping','物流配送'],
+ ['home','运营总览'],['analytics','分析数据'],['space','资料库 / 运营配置'],['photos','照片 / 页面更新'],['orders','订单 / 发货'],['shipping','物流配送'],
  ['support','客服工单'],['procurement','采购 / 库存'],['products','商品'],['agent','Agent 审批执行'],['access','权限与审计']
 ];
 let KEY=localStorage.getItem('xyong_console_key')||'', ROLE='viewer', TAB='home', CACHE={};
@@ -179,6 +179,26 @@ VIEWS.analytics=async()=>{
    panel('数据来源', '<p class="note">'+esc((a.source_tables||[]).join(' · '))+'</p><p class="note">生成时间 '+esc(a.generated_at)+' · 全部为 D1 真实业务表聚合，无占位数值。</p>'+
      '<div class="row"><button class="btn ghost sm" onclick="exportCsv()">用当前访问码导出 CSV</button></div>');
   window.exportCsv=async()=>{try{const r=await fetch(API+'/api/ops/analytics/export?days='+days,{headers:hdr()});if(!r.ok)throw new Error('HTTP '+r.status);const t=await r.text();const u=URL.createObjectURL(new Blob([t],{type:'text/csv'}));const a2=document.createElement('a');a2.href=u;a2.download='xyong-analytics.csv';a2.click();msg('✓ CSV 已导出',true)}catch(e){msg('✗ '+e.message)}};
+};
+VIEWS.space=async()=>{
+  const d=await api('/api/ops/space');const t=d.stats||{};
+  const prows=(d.category_order||[]).map((s,i)=>{const p=(d.products||{})[s]||{};const q=p.sourcing||{};
+    return [String(i+1),esc(p.name),'<span class="mono">'+esc(p.sku)+'</span>',esc(q.origin||'—'),esc(q.specs||'—'),esc(q.certification||'—'),esc(q.sourcing_status||'—'),(p.compliance||[]).length,(p.photos||[]).length,(p.advertising||[]).length]});
+  $('view').innerHTML='<div class="grid">'+
+    kpi('资料库节点',t.tree_nodes,'8 大业务模块')+kpi('文档',t.docs,'含角色 / SOP / 模板')+
+    kpi('Agent 角色',t.agents,'来自 OPC 运营中枢')+kpi('SOP',t.sops,'作业手册')+
+    kpi('采购数据',t.procurement_records,'产品采购数据表')+kpi('合规文件',t.compliance_records,'合规文件表')+
+    kpi('素材节点',t.drive_assets,'实拍 / 广告设计 / 代码包')+kpi('文档字数',t.doc_chars,'原文入库')+'</div>'+
+   panel('资料库 → 网站 / 中台 / 后端 数据通道',
+    '<p class="note">唯一来源：<a href="'+esc(d.space_url)+'" target="_blank">WorkBuddy 资料库「我的资料」</a>。scripts/sync-space.py 从资料库拉取整棵树与 21 篇文档正文、两张数据表记录，生成 worker/src/space.generated.ts 与 space.generated.json，随 Git 集成部署；后端 /api/store/space、/api/ops/space 与品类页 space-sync.js 同源读取。你在资料库改资料后跑一次同步脚本并推送，页面与后端即更新。</p>'+
+    '<p class="note">GET /api/store/space（公开）· GET /api/ops/space（viewer+）· /api/store/products 已富化 sourcing / compliance / space_assets。</p>')+
+   panel('四品真实采集数据（严格顺序）',table(['顺序','产品','SKU','产地','规格要点','认证情况','采购状态','合规','实拍节点','广告节点'],prows),
+    '顺序：云南精品咖啡 → 云南古树茶 → 云南黑松露 → 云南植物精油；空值即资料库待补，未编造')+
+   panel('8 大业务模块',table(['模块','子模块','资料库链接'],(d.modules||[]).map(m=>[esc(m.title),esc((m.children||[]).join(' / ')),'<a href="'+esc(m.url)+'" target="_blank">打开 ↗</a>'])))+
+   panel('Agent 角色与 Prompt（自动化管理来源）',table(['角色','资料库链接','正文字数'],(d.agents||[]).map(a=>[esc(a.title),'<a href="'+esc(a.url)+'" target="_blank">打开 ↗</a>',(a.markdown||'').length])))+
+   panel('SOP 作业手册',table(['手册','资料库链接','正文字数'],(d.sops||[]).map(a=>[esc(a.title),'<a href="'+esc(a.url)+'" target="_blank">打开 ↗</a>',(a.markdown||'').length])))+
+   panel('模板与台账',table(['名称','所在模块','资料库链接'],(d.templates||[]).map(a=>[esc(a.title),esc(a.path),'<a href="'+esc(a.url)+'" target="_blank">打开 ↗</a>'])))+
+   panel('数据表',table(['数据表','记录数','链接'],(d.databases||[]).map(x=>[esc(x.title),x.records,'<a href="'+esc(x.url)+'" target="_blank">打开 ↗</a>'])));
 };
 VIEWS.photos=async()=>{
   const [d,m]=await Promise.all([api('/api/ops/photos'),api('/api/photos/manifest')]);

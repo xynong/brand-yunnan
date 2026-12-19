@@ -31,7 +31,9 @@ const STATIC_FILES = [
   'console.html', 'ops.html', 'styles.css', 'main.js', 'favicon.svg',
   'index.html', 'robots.txt', 'sitemap.xml',
   // 运营与客户支持页面（随 Git 集成自动部署，不改变 Pages 项目配置）
-  'ops-console.html', 'track.html', 'support.html', 'photo-sync.js'
+  'ops-console.html', 'track.html', 'support.html', 'photo-sync.js',
+  // 资料库 → 页面自动更新通道（scripts/sync-space.py 生成）
+  'space-sync.js', 'space.generated.json'
 ];
 
 if (existsSync(home)) {

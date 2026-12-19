@@ -16,6 +16,7 @@ declare module 'cloudflare:sockets' {
 import { FIELD_PAGE_HTML } from './field_page';
 // 商品目录唯一数据源：由 db/product-catalog.csv 生成（scripts/sync-catalog.py --generate）
 import { SEED_PRODUCTS, FOUR_CATEGORIES } from './catalog.generated';
+import { SPACE_SOURCE } from './space.generated';
 // 采购明细唯一数据源：由 db/procurement.csv 生成（scripts/sync-procurement.py --generate）
 // 字段口径与资料库「云南特色产品 · 采购工作台」的产品采购数据表一致。
 import { PROCUREMENT_LINES } from './procurement.generated';
@@ -1123,9 +1124,13 @@ export default {
 
     if (url.pathname === '/api/health') {
       const pm = await photoManifest(env);
-      return json({ ok: true, service: 'xyong-commerce-api', version: '4.1.0', catalog: 'four-categories', data_source: 'product-catalog.csv',
+      return json({ ok: true, service: 'xyong-commerce-api', version: '4.2.0', catalog: 'four-categories', data_source: 'product-catalog.csv',
         category_order: CATEGORY_ORDER, photo_channel: { total_photos: pm.total_photos, uploaded_count: pm.categories.reduce((s, c) => s + c.uploaded_count, 0), page_auto_update: true },
-        ...(await hygieneProof(env)), procurement: await procurementProof(env), ops_platform: await opsPlatformProof(env) }, 200, origin);
+        ...(await hygieneProof(env)), procurement: await procurementProof(env), ops_platform: await opsPlatformProof(env),
+        space_source: { connected: true, space_id: SPACE_SOURCE.space_id, rev: 'b715077ee932',
+          docs: SPACE_SOURCE.stats.docs, agents: SPACE_SOURCE.stats.agents, sops: SPACE_SOURCE.stats.sops,
+          modules: SPACE_SOURCE.modules.length, products: Object.keys(SPACE_SOURCE.products).length,
+          channel: 'space.generated.ts → /api/store/space → 品类页 / 中台' } }, 200, origin);
     }
 
     // ================= 手机端实地采集页 =================
@@ -1215,6 +1220,9 @@ export default {
       // 由 CSV 生成的目录补充中英名称/描述、实拍图集、数据状态（D1 只存中文主档）。
       const bySku: Record<string, any> = {};
       for (const p of SEED_PRODUCTS) bySku[p.sku] = p;
+      // 资料库真实采集数据 / 合规文件 / 实拍与广告素材节点（scripts/sync-space.py 生成）。
+      const spaceBySku: Record<string, any> = {};
+      for (const s of Object.keys(SPACE_SOURCE.products)) spaceBySku[SPACE_SOURCE.products[s].sku] = SPACE_SOURCE.products[s];
       // 照片上传通道：R2/D1 新上传的照片自动叠加到商城图集，无需重新部署即可更新页面。
       const uploaded = await env.DB.prepare(
         `SELECT pi.product_id,pi.image_url,pi.is_cover,pi.sort_order FROM product_images pi ORDER BY pi.sort_order,pi.id`
@@ -1223,6 +1231,7 @@ export default {
       for (const u of (uploaded.results || [])) (byProduct[String(u.product_id)] ||= []).push(String(u.image_url));
       const enriched = (results || []).map((r: any) => {
         const p = bySku[String(r.sku)];
+        const sp = spaceBySku[String(r.sku)];
         const base: string[] = p?.gallery ? [...p.gallery] : [];
         if (r.image_url && !base.includes(String(r.image_url))) base.unshift(String(r.image_url));
         const gallery = Array.from(new Set([...base, ...(byProduct[String(r.id)] || [])]));
@@ -1233,9 +1242,32 @@ export default {
           origin_en: p.origin_en,
           gallery,
           data_status: p.data_status,
+          sourcing: sp?.sourcing || null,
+          compliance: sp?.compliance || [],
+          space_assets: sp ? { photos: sp.photos, advertising: sp.advertising, source_url: SPACE_SOURCE.space_url } : null,
         } : { ...r, gallery };
       }).sort((a: any, b: any) => catRank(String(a.category)) - catRank(String(b.category)));
-      return json({ products: enriched, currency: 'USD', data_source: 'product-catalog.csv', category_order: CATEGORY_ORDER }, 200, origin);
+      return json({ products: enriched, currency: 'USD', data_source: 'product-catalog.csv', space_data_source: SPACE_SOURCE.space_url, category_order: CATEGORY_ORDER }, 200, origin);
+    }
+
+    // 资料库运营资料（公开只读）：8 大模块 / 21 篇文档 / 7 个 Agent 角色 / 5 份 SOP / 四品真实采集数据。
+    if (url.pathname === '/api/store/space' && request.method === 'GET') {
+      return json({ ok: true, source: SPACE_SOURCE.source, space_url: SPACE_SOURCE.space_url,
+        generated_from: SPACE_SOURCE.generated_from, stats: SPACE_SOURCE.stats,
+        category_order: SPACE_SOURCE.category_order, modules: SPACE_SOURCE.modules,
+        products: SPACE_SOURCE.products, agents: SPACE_SOURCE.agents, sops: SPACE_SOURCE.sops,
+        templates: SPACE_SOURCE.templates, documents: SPACE_SOURCE.documents,
+        databases: SPACE_SOURCE.databases,
+        channel: '资料库 → scripts/sync-space.py → space.generated.ts → /api/store/space → 品类页 / 中台' }, 200, origin);
+    }
+    // 中台同源资料库视图（走统一权限网关，viewer 可读）
+    if (url.pathname === '/api/ops/space' && request.method === 'GET') {
+      const acc = await resolveAccess(request, env);
+      return json({ ok: true, role: acc?.role, source: SPACE_SOURCE.source, space_url: SPACE_SOURCE.space_url,
+        stats: SPACE_SOURCE.stats, category_order: SPACE_SOURCE.category_order,
+        modules: SPACE_SOURCE.modules, products: SPACE_SOURCE.products,
+        agents: SPACE_SOURCE.agents, sops: SPACE_SOURCE.sops, templates: SPACE_SOURCE.templates,
+        documents: SPACE_SOURCE.documents, databases: SPACE_SOURCE.databases }, 200, origin);
     }
 
     // ---------- 服务端购物车（cart_items 表） ----------
@@ -2271,7 +2303,7 @@ export default {
         ).all<{name: string}>();
         const r2Result = await env.ASSETS.list({ limit: 1 });
         return json({
-          ok: true, version: '4.1.0', mode: 'read_only', checked_at: new Date().toISOString(),
+          ok: true, version: '4.2.0', mode: 'read_only', checked_at: new Date().toISOString(),
           role: (await resolveAccess(request, env))?.role,
           access: await opsPlatformProof(env),
           d1: { connected: true, database: 'xyong-db', table_count: tableResult.results.length, tables: tableResult.results.map(row => row.name) },
