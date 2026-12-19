@@ -278,3 +278,62 @@
 - 物流配送由 `shipments` 表 + 中台填承运商/运单号 + 自动发货邮件承载；运费与跨境关税暂不自动计算，需人工报价。
 - 后续待办：在中台「密钥」页确认/更换访问码；补齐合规档案与采购数据；正式收款网关接入；测试订单清理。
 
+
+
+## 十一、两品真实数据驱动全链路验收（2026-12-19 18:56 UTC+8，v3.3.0）
+
+用户要求：先用两个产品的真实数据跑通全部程序，照片可用；后续再补真实数据。
+
+### 11-A. 交付与部署
+
+推送 commit `dce8d1e`（`feat: 两品真实数据驱动 - CSV 生成目录/实拍图集/REV 受控同步 (v3.3.0)`），7 个文件：
+新增 `worker/src/catalog.generated.ts`、`apps/storefront/src/catalog.generated.json`；
+修改 `db/product-catalog.csv`、`scripts/sync-catalog.py`、`worker/src/index.ts`、`apps/storefront/src/main.tsx`、`style.css`。
+经 GitHub Git Data API 一次提交（git push 走代理 502 的等价通道），Cloudflare Git 集成自动部署。
+
+| 检查项 | 结果 |
+| --- | --- |
+| `Cloudflare Pages`（xyong-store） | success，预览 `https://6d583058.xyong-store.pages.dev` |
+| `Workers Builds: xyong-commerce-api` | success |
+| `deploy` / `report-build-status`（Workers） | success |
+| `Build & verify frontends` / `Production API smoke test`（纯校验工作流） | success |
+
+### 11-B. 实测验收表
+
+| # | 项 | 实测 | 判定 |
+| --- | --- | --- | --- |
+| 1 | `/api/health` | `{"ok":true,"version":"3.3.0","catalog":"four-categories","data_source":"product-catalog.csv"}` | ✅ |
+| 2 | `/api/store/products` | 4 支商品，`data_source=product-catalog.csv`；带 `name_en`/`description_en`/`origin_en`/`gallery`/`data_status` | ✅ 富化生效 |
+| 3 | 真实数据 1：咖啡 | `COF-NUJ-001` `real_sourcing`，云蔓庄园 1,500m、铁皮卡水洗浅烘、杯测 89、含水率 11.5%、18 目、瑕疵率 3%、30kg 麻袋、有机转换认证 375OP2501270、风味坚果/桂圆/蜂蜜/柠檬 | ✅ 来自资料库采购真实表 |
+| 4 | 真实数据 2：黑松露 | `TRU-001-100g` `real_creative`，自然生长/严选品质/产地溯源/美食灵感（广告设计原文），4 张实拍图集 | ✅ 来自资料库广告与实拍 |
+| 5 | 另两品占位 | `TEA-LC-001`、`SKU-1793888955283` 为 `placeholder`，保留广告文案与实拍照片，采购数据待补 | ✅ 占位可替换 |
+| 6 | 实拍照片 | CSV 引用的 10 个图片 URL 全部 `200`，含 `product-truffle2/4.jpg` 与各品类 `region-*.webp` | ✅ 照片可用 |
+| 7 | 商城构建产物 | `/assets/index-DfMHFjyL.js` 含 `photo-strip`、实拍 URL、`gallery` 逻辑、四品类；CSS 含缩略图样式；`文山三七`/`野生天麻`/`Notoginseng` 均为 0 | ✅ 三七天麻已删 |
+| 8 | 加购 `POST/GET /api/cart` | 201 `{"ok":true,"quantity":1}`；GET 返回 COF-NUJ-001 / US$28 / 库存 59 | ✅ |
+| 9 | 结账 `POST /api/checkout` | 201，订单 `XY-20261219-BBMW`，US$28，`payment_provider=manual_confirmation`，`payment_methods=[bank_transfer,paypal]` | ✅ |
+| 10 | 库存联动 | 下单后 COF-NUJ-001 可售 59 → 58 | ✅ |
+| 11 | `/api/ops/diagnostics` 未鉴权 | 401 | ✅ 鉴权正常 |
+| 12 | 系统页与 SEO | `/console`、`/ops` 返回正常页面；`/sitemap.xml` 为纯 XML（961B）；`/robots.txt` 为 Cloudflare Managed 纯文本；`/coffee`、`/truffle` 为新版中文页 | ✅ 第九节两项遗留已消除 |
+
+补充：`*.html` 请求触发 308 规范化到无扩展名路径（`/console.html` → `/console`），属 Pages 既有行为而非死链；
+WebFetch 在本轮仍拿到与本机 `Invoke-WebRequest` 不同的缓存版本（旧版英文首页），因此验收统一以本机请求 + cache-buster 为准。
+
+### 11-C. 端到端测试订单
+
+`qa-v33-725beb91` → 加购商品 id=27（COF-NUJ-001）→ 结账 `XY-20261219-BBMW`（US$28，QA v3.3 / qa-v33@example.com）。
+该订单为**上线验收测试数据**，会真实出现在中台「订单 / 发货」与「支付」页，可手动取消或标记处理。
+更早的 `XY-20261219-GT3O` 同属测试订单。
+
+### 11-D. 数据替换方式（后续补数据用）
+
+编辑 `产品数据.csv`（或 `repo/db/product-catalog.csv`）→ `python scripts/sync-catalog.py --check` →
+`--generate` → push main → Cloudflare 自动部署 → Worker 按 REV 受控 upsert 到 D1 → 商城即时生效。
+不需要访问码、不需要改 Worker 代码、不需要手工构建前端；中台手工改动的价/库存/描述不会被部署覆盖。
+
+### 11-E. 结论与待办
+
+- 「两个产品真实数据 + 照片可用 + 全部程序跑通」已达成：CSV → 生成 → 部署 → D1 → API 富化 → 商城图集 → 加购/下单/库存 → 中台订单/支付/发货链路闭合。
+- 仍为占位的字段：四支商品的售价、成本、库存数值，古树茶与植物精油的采购明细、检测报告/MSDS；黑松露的具体采购产地、等级、采收季、规格。
+- 支付仍为免费可运营的人工确认收款（银行转账 / PayPal + 中台确认收款 → 发货），接在线网关需商户账号与密钥。
+- 后续待办：补真实数据并复跑本节验收、清理两条测试订单、补齐合规档案与采购数据、给中台「密钥」页确认访问码。
+

@@ -1,51 +1,60 @@
-# 四品上架与运营履约手册（v3.1.0）
+# 四品上架与运营履约手册（v3.3.0 · CSV 数据驱动）
 
 > 目标：只卖四大产品线 — 云南精品咖啡、云南古树茶、云南黑松露、云南植物精油。
 > 文山三七、野生天麻已下线；商城品类、后端分类与中台下拉统一为四品。
 
-## 〇、产品数据驱动：占位 → 你的真实数据
+## 〇、产品数据驱动：唯一数据源 `db/product-catalog.csv`
 
-**数据链路已经跑通**：商品数据 → D1 → `GET /api/store/products` → 商城 `/shop/` 渲染 → 加购 → 结账 → 库存联动。
-前端不含任何写死的商品，品类、名称、价格、库存、图片全部由 D1 数据驱动。
+**全链路已跑通**：CSV → `--generate` 生成代码数据源 → push main → Cloudflare 自动部署
+→ Worker `ensureCatalog()` 按 REV 受控 upsert 到 D1 → `/api/store/products` 富化中英文案与图集
+→ 商城 `/shop/` 渲染 → 加购 → 结账 → 库存联动 → 中台订单/支付/发货。前端不含写死商品。
 
-**当前 4 行是占位**（`db/product-catalog.csv`，工作区副本 `产品数据.csv`）：
+**当前 4 行中有 2 行已用真实数据**（工作区副本 `产品数据.csv` 与仓库 CSV 内容一致）：
 
-| 数据 | 状态 |
-| --- | --- |
-| 品类、产品名称、咖啡的产地/规格/杯测/含水率/认证编号/风味 | 来自资料库「产品采购数据」**真实表** |
-| 古树茶 / 黑松露 / 植物精油的产地、等级、规格、检测报告 | 采购表里标注「待补充」，按原样占位 |
-| **售价、成本、库存** | **占位数值**（28/39/89/32 USD 与 60/40/25/50），等你补真实数据 |
+| SKU | 数据状态 | 真实内容 |
+| --- | --- | --- |
+| `COF-NUJ-001` | `real_sourcing` | 资料库「产品采购数据」真实表：云蔓庄园 1,500m、铁皮卡/水洗/浅烘、杯测 89、含水率 11.5%、18 目、瑕疵率 3%、30kg 麻袋、有机转换认证 375OP2501270、风味坚果/桂圆/蜂蜜/柠檬 |
+| `TRU-001-100g` | `real_creative` | 资料库黑松露「广告设计 + 实拍照片」：自然生长、严选品质、产地溯源、美食灵感；4 张实拍图集 |
+| `TEA-LC-001`、`SKU-1793888955283` | `placeholder` | 广告文案 + 实拍照片可用，采购数据待你补充 |
 
-CSV 的 `data_status` 列标记占位：`placeholder_price`（仅价格占位）或 `placeholder`（整体占位）；
-补完真实数据后改成 `real`。中台可通过 `selling_points` 里的 `PLACEHOLDER_*` 标记识别占位商品。
+售价/成本/库存仍为占位值（28/39/89/32 USD），等你补真实数值；`data_status` 列标明每行状态。
 
-**你补充真实数据的两种方式（都不需要重新构建网站）**：
+**CSV 19 列**：`sku,name,name_en,category,origin,origin_en,altitude,unit,weight,price_usd,cost_usd,on_hand,status,description,description_en,selling_points,cover_url,gallery,data_status`
+`gallery` 用 `|` 分隔多个图片 URL，第一张为主图缩略图；10 张图片均已验证 200 可用。
 
-1. **CSV 批量同步（推荐）**：编辑 `产品数据.csv`（或仓库 `db/product-catalog.csv`）→ 把中台访问码写入 `~/.xyong_admin`
-   （或设环境变量 `XYONG_ADMIN_TOKEN`）→ 运行
-   `python scripts/sync-catalog.py --dry-run` 预检，再 `python scripts/sync-catalog.py` 同步。
-   脚本按 `sku` 调用 `POST /api/ops/products`（`ON CONFLICT(sku) DO UPDATE`），**占位 SKU 会被真实数据覆盖**，
-   新 SKU 会新增；同步完刷新 `/shop/` 即生效。CSV 字段见文件表头，与中台「新增商品」表单一一对应。
-2. **中台「商品」页**：直接改价、改库存、改描述、上下架，保存后即时生效。
+**补充真实数据的标准动作（免费、零凭据、不需要访问码）**：
 
-**安全边界**：Worker 的 `ensureCatalog()` 用 `INSERT OR IGNORE`，只在商品不存在时补占位；
-你已经录入的真实数据（同 SKU 或新 SKU）在后续任何部署中都不会被覆盖。
-新增 SKU 时，若需要英文界面显示纯英文，请在 `apps/storefront/src/main.tsx` 的 `englishContent` 加一行英文对照，
-否则英文界面回退中文（不会半中半英）。
+```bash
+# 1) 编辑 产品数据.csv（或仓库 db/product-catalog.csv），改真实值、加 gallery 图片
+# 2) 校验并生成两份代码数据源
+python scripts/sync-catalog.py --check
+python scripts/sync-catalog.py --generate
+# 3) 提交推送，Cloudflare 自动部署
+git add -A && git commit -m "data: 更新产品真实数据" && git push origin main
+```
 
-## 一、首发四支商品（Worker 自举写入 D1，幂等）
+生成物：`worker/src/catalog.generated.ts`（Worker 目录 + REV）与
+`apps/storefront/src/catalog.generated.json`（英文文案 + 图集），**两份都自动生成，勿手改**。
+每行按内容算 10 位 REV 哈希写入 `selling_points`；Worker 只在 REV 变化时覆盖该 SKU 的字段，
+你在中台手工改的价、库存、描述不会被部署抹掉；库存只在首次插入时补齐，之后由订单与中台维护。
 
-| SKU | 品类 | 商品 | 产地/规格（真实采购数据） | 占位售价 | 占位库存 | 封面 |
+**另有两条即时通道**（不需要重新构建网站）：
+- 中台「商品」页直接改价/库存/描述/上下架，保存即时生效；新增 SKU 的英文文案可用 CSV 的 `name_en`/`description_en` 列补齐。
+- 有访问码时 `python scripts/sync-catalog.py`（需 `~/.xyong_admin` 或 `XYONG_ADMIN_TOKEN`），按 SKU 调 `POST /api/ops/products` 即时同步。
+
+## 一、首发四支商品（CSV → D1 自动上架）
+
+| SKU | 品类 | 商品 | 售价 | 首发库存 | 图集 | 数据状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `COF-NUJ-001` | coffee | 云南精品咖啡 · 铁皮卡水洗 | 怒江州泸水市云蔓庄园 1,500m；铁皮卡/水洗/浅烘/杯测 89/含水率 11.5%/18 目/瑕疵率 3%/30kg 麻袋；有机转换认证 375OP2501270 | US$28.00 | 60 | `/assets/product-coffee.jpg` |
-| `TEA-LC-001` | tea | 云南古树茶 | 产地、等级、规格待补充 | US$39.00 | 40 | `/assets/product-tea.jpg` |
-| `TRU-001-100g` | truffle | 云南黑松露 | 等级、产地、采收季、规格待补充 | US$89.00 | 25 | `/assets/product-truffle.jpg` |
-| `SKU-1793888955283` | essential-oil | 云南植物精油 | 植物来源、提取方式、成分、规格待补充 | US$32.00 | 50 | `/assets/product-oil.jpg` |
+| `COF-NUJ-001` | coffee | 云南精品咖啡 · 铁皮卡水洗 | US$28.00 | 60 | 2 张 | 真实采购数据 |
+| `TEA-LC-001` | tea | 云南古树茶 | US$39.00 | 40 | 2 张 | 占位（照片可用） |
+| `TRU-001-100g` | truffle | 云南黑松露 | US$89.00 | 25 | 4 张 | 真实广告素材 + 实拍 |
+| `SKU-1793888955283` | essential-oil | 云南植物精油 | US$32.00 | 50 | 2 张 | 占位（照片可用） |
 
-自举逻辑在 `worker/src/index.ts` 的 `ensureCatalog()`：Worker 部署后首个请求执行，用
-`INSERT OR IGNORE` 补四品分类与四支商品及库存，把非四品分类 `active=0`、非四品在售商品
-`status='offline'`。**不会覆盖中台后续改价、库存与新增商品**。前端 `englishContent` 已为这四个
-SKU 备好英文文案，英文界面不会出现半中半英。
+自举逻辑在 `worker/src/index.ts` 的 `ensureCatalog()`：Worker 部署后首个请求执行，把非四品分类
+`active=0`、非四品在售商品 `status='offline'`，并把图集写入 `product_images`（无该表时静默跳过，
+商城仍用 `cover_url` 主图）。`/api/store/products` 由生成的目录补充 `name_en`、`description_en`、
+`origin_en`、`gallery`、`data_status`，英文界面不会出现半中半英。
 
 ## 二、中台：地址与登录
 
@@ -109,3 +118,11 @@ inventory/adjust、import、growth、agent、assets、mail、smtp、field/report
 - 修 `/api/ops/diagnostics` 鉴权漏 `await` 导致未授权可列全部表名的漏洞。
 - 支付文案由「在线支付即将开通」改为可执行的银行转账/PayPal + 人工确认收款闭环。
 - health 版本提升到 `3.1.0`，便于确认 Workers Builds 自动部署生效。
+
+### v3.2.0 → v3.3.0（数据驱动与两品真实数据）
+
+- 建立 CSV 唯一数据源与 `--generate` 生成通道，去掉 Worker 内写死的 `SEED_PRODUCTS`。
+- 咖啡用真实采购数据、黑松露用真实广告素材 + 4 张实拍；另两品保留照片可用占位。
+- 引入每行 REV 哈希的受控 upsert：改 CSV 才覆盖，中台手工改动不被部署抹掉。
+- 商城新增 `ProductGallery` 实拍图集（主图 + 缩略图点击切换），10 张图片全部验证 200。
+- `/api/store/products` 富化中英名称/描述、产地英文、图集、数据状态；health 版本 `3.3.0`。
