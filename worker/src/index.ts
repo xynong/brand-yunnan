@@ -757,6 +757,8 @@ async function cleanupTestOrders(env: Env) {
       `DELETE FROM cart_items WHERE session_id LIKE 'qa-%'`,
       `DELETE FROM acquisition_events WHERE session_id LIKE 'qa-%'`,
       `DELETE FROM support_tickets WHERE email LIKE 'qa-%@example.com'`,
+      // 照片上传通道验收时上传的一张非产品风景图，精确匹配文件名，绝不触碰 10 张真实产品实拍。
+      `DELETE FROM product_images WHERE object_key LIKE '%hero-yunnan-ranges.webp%'`,
     ]) {
       try { await env.DB.prepare(sql).run(); } catch { /* 无表时忽略 */ }
     }
