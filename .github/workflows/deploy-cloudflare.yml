@@ -1,0 +1,65 @@
+name: Build & QA (Cloudflare Git integration handles deploy)
+
+# 部署源已核实（2026-12-19，公开 check-run 证据）：
+#   - Pages 项目 xyong-store（自定义域 xyong.ccwu.cc）= Cloudflare Pages Git 集成
+#     GitHub App: cloudflare-workers-and-pages，main 上有 "Cloudflare Pages" check run
+#   - Worker xyong-commerce-api（自定义域 apixyong.ccwu.cc）= Workers Builds Git 集成
+#   因此 push 到 main 即自动构建部署，不需要任何 Cloudflare API Token，也不需要直传。
+# 本工作流只做免费的前端构建校验与线上 API 冒烟测试，不执行任何部署，
+# 避免与 Git 集成产生双重部署或改变 Pages 部署源。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/**'
+      - 'worker/**'
+      - 'shared/**'
+      - '.github/workflows/deploy-cloudflare.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: cloudflare-build-qa
+  cancel-in-progress: true
+
+jobs:
+  build-check:
+    name: Build & verify frontends
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build storefront
+        working-directory: apps/storefront
+        env:
+          VITE_API_BASE_URL: https://apixyong.ccwu.cc
+        run: npm ci && npm run build
+
+      - name: Build ops center
+        working-directory: apps/ops
+        env:
+          VITE_API_BASE_URL: https://apixyong.ccwu.cc
+        run: npm ci && npm run build
+
+      - name: Verify dist layout
+        run: |
+          test -f apps/storefront/dist/index.html
+          test -f apps/storefront/dist/shop/index.html
+          test -f apps/storefront/dist/robots.txt
+          test -f apps/storefront/dist/sitemap.xml
+          test -f apps/storefront/dist/console.html
+          test -f apps/storefront/dist/ops.html
+          test -f apps/ops/dist/index.html
+          echo "Storefront + Ops builds OK"
+
+  api-smoke:
+    name: Production API smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Health
+        run: curl -fsS https://apixyong.ccwu.cc/api/health
+      - name: Products
+        run: curl -fsS https://apixyong.ccwu.cc/api/store/products

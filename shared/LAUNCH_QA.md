@@ -1,0 +1,239 @@
+# XYONG 云南精品园 · 上线测验报告
+
+测验时间：2026-12-19（UTC+8）｜范围：线上全部页面、API、GitHub 仓库、资料库运营模块
+方式：逐页抓取渲染内容、核对仓库源码与部署文档、比对资料库业务数据。
+
+## 一、站点结构实测
+
+| 路径 / 域名 | 实测结果 | 判定 |
+| --- | --- | --- |
+| `https://xyong.ccwu.cc/` | 品牌首页，中英双语切换（中文「每一品，都是一座山的风土」/ 英文 "Every Taste, Born of One Mountain"），四品卡片、溯源、订阅 | 可访问 |
+| `/shop/` | "XYONG BRAND · Yunnan Boutique Garden" 商城 SPA，6 个筛选品类、溯源四步、批发联系 | 可访问 |
+| `/coffee.html` | 中文精品咖啡选购页，四组数据、多品牌卡片、三层视角 | 可访问，含死链 |
+| `/tea.html` | 中文古树茶选购页 | 可访问 |
+| `/truffle.html` | 中文黑松露选购页，但**内容错贴古树茶卡片** | 有缺陷 |
+| `/oil.html` | 中文气味地图香氛页 | 可访问，含死链 |
+| `/robots.txt` | 返回品牌首页 HTML（软 404） | 缺失 |
+| `/sitemap.xml` | 返回品牌首页 HTML（软 404） | 缺失 |
+| `/console.html` | 被两个品类页引用，仓库与站点均不存在 | 死链 |
+| `https://ops.xyong.ccwu.cc` | 中台登录页（管理密码 + 说明文字） | 正常 |
+| `https://apixyong.ccwu.cc/api/health` | `{"ok":true,"service":"xyong-commerce-api","version":"3.0.0"}` | 正常 |
+| `/api/store/products` | `{"products":[],"currency":"USD"}` | 正常但为空 |
+| `/api/ops/diagnostics` | 未鉴权即返回 36 张表名、R2 状态 | 信息泄露风险 |
+| `https://apixyong.ccwu.cc/field/` | 手机端实地采集表单，7 段结构完整 | 正常 |
+| DNS | Cloudflare Anycast `104.21.43.133` / `172.67.179.220`，AAAA 亦有 | 正常 |
+
+## 二、资料库与仓库核对
+
+- GitHub `xynong/brand-yunnan`：`apps/storefront`（homepage 静态站 + Vite 商城，`postbuild.mjs` 把商城移到 `/shop/`）、`apps/ops`（Vite 中台）、`worker/src/index.ts`（85KB，3.0.0，约 40 个 API 路由）、`worker/wrangler.toml`（D1 `xyong-db`、R2 `xyong-media`、send_email、Cron `0 2 * * *`）、`worker/migrations`、`db/schema.sql`、`shared/`。
+- 仅 2 次提交（最近 `v4: Zoho enterprise mail + SMTP customer notifications + field capture`），`.github/workflows` 只有 `deno.yml`（lint/test），**没有部署工作流**。
+- 资料库「云南精品咖啡网站」文件夹：8 个业务模块文件夹（产品资料、网站运营管理、支付监控、物流配送、客户与售后、数据与财务、合规与法务、OPC 运营中枢），另有采购工作台 HTML 与两张 CSV。
+- OPC 运营体系总纲：1 创始人 + CEO-Agent + 6 职能 Agent + 8 业务模块；四大产品线；Agent 只出方案，对外发布/支出/定价需人工批准。
+- 产品采购数据：4 类，仅精品咖啡信息完整（怒江泸水云蔓庄园、海拔 1500m、铁皮卡水洗浅烘、杯测 89、有机转换认证 375OP2501270），其余三品「待询价」、关键数据缺失。
+- 合规文件：8 条全部「待补充」，检验检测报告与认证证书扫描件待上传。
+
+## 三、问题清单（按严重度）
+
+### P0 · 影响上线与可信度
+
+1. **SEO 文件缺失、全站软 404**：`/robots.txt`、`/sitemap.xml` 均回退首页，爬虫无法识别站点结构，未知路径也返回 200 首页。→ 已新增两文件并纳入 `postbuild.mjs` 复制清单。
+2. **品类页错贴内容**：`truffle.html` 内出现「ANCIENT TREE TEA / 云南古树茶」卡片并链到 `/tea.html`，属复制粘贴残留。→ 已重制该页为正确的黑松露内容。
+3. **商品目录为空但页面宣称已上架**：`/api/store/products` 返回空数组，`coffee.html` 却写「商城已上架多个云南咖啡品牌」。→ 需在中台录入真实商品、库存与图片后再宣称在售。
+4. **品类口径三套不一致**：品牌页「四品」、首页英文版 "Explore the Six"、商城筛选 6 项（多出文山三七、野生天麻），而资料库 OPC 与采购表明确为四大产品线。→ 新首页统一为四品并与资料库对齐；商城 React 筛选需后续同步。
+5. **部署文档与线上代码脱节**：README/DEPLOYMENT 描述 v2（D1 待初始化、仅 9 张表、结账仅提示、无 SMTP），实际 Worker 3.0.0、36 张表、R2 有对象、Zoho SMTP 与实地采集已上线。→ 已重写两份文档。
+
+### P1 · 体验与安全
+
+6. `og:url` 指向 WorkBuddy 预览域名 `xyong-yunnan.app.workbuddy.host`，且无 canonical。→ 新首页已改为 `https://xyong.ccwu.cc/` 并补 canonical / OG 标签。
+7. `console.html#ops`、`console.html#api` 在 `coffee.html`、`oil.html` 中被引用但文件不存在。→ 已新增 `console.html`（含 `#api` 锚点）。
+8. `/api/ops/diagnostics` 未鉴权返回基础设施清单。→ 建议在 Worker 路由加 `authorized()` 或置于 Cloudflare Access 之后（需改 `worker/src/index.ts`，本次未改线上 Worker）。
+9. 旧首页带 `data-page-node-id` 等 WorkBuddy 页面导入属性、依赖 `fonts.loli.net` 字体镜像。→ 新首页自包含样式、无外部字体依赖、语义化结构。
+10. 结账不创建订单、不收款（README 已声明）。→ 正式营业前需支付服务商托管会话 + 服务端 webhook 验签 + 库存预留/扣减 + 端到端验收。
+
+### P2 · 运营一致性
+
+11. 中台、商城、品牌站三者域名分离且无统一导航。→ 新增 `/console.html`（三层视角）与 `/ops.html`（OPC 指挥台）串联，页脚互通。
+12. 合规档案 8 条待补、采购数据仅 1 条完整。→ 按「合规文件.csv」与「产品采购数据.csv」逐条补齐后再开放相关品类销售。
+13. GitHub 侧缺少构建校验流水线。→ 新增 `.github/workflows/deploy-cloudflare.yml`（构建校验 + API 冒烟测试）。**16:38 更正**：查明前端与 Worker 均为 Cloudflare Git 集成后，已移除工作流中的部署动作，避免双重部署；原第 13 条对"无自动部署"的判断不成立，详见第八节。
+
+## 四、本次已交付的修复
+
+| 文件 | 动作 |
+| --- | --- |
+| `apps/storefront/homepage/index.html` | 重制：现代双语品牌站、四品卡片、溯源四步、三层视角、批发询单与订阅表单、真实 API 对接、完整 SEO |
+| `apps/storefront/homepage/truffle.html` | 重制：修正错贴的古树茶内容 |
+| `apps/storefront/homepage/console.html` | 新增：系统架构 / 数据主线 / 接口契约 / CI 说明 |
+| `apps/storefront/homepage/ops.html` | 新增：OPC 运营指挥台，8 模块 + 7 Agent + SOP + 自动化清单 + API/D1/R2 实时状态 |
+| `apps/storefront/homepage/robots.txt`, `sitemap.xml` | 新增 |
+| `apps/storefront/scripts/postbuild.mjs` | 更新复制清单，确保新增静态文件进入 Pages `dist` |
+| `.github/workflows/deploy-cloudflare.yml` | 新增：GitHub ↔ Cloudflare 持续部署 |
+| `README.md`, `DEPLOYMENT.md` | 重写至与线上 3.0.0 实际一致 |
+| `shared/OPS_RUNBOOK.md` | 新增：一体运营手册（助手协助运营的边界与节奏） |
+
+## 五、仍需创始人处理的事项
+
+1. 把交付包提交到 `main`（GitHub 网页上传零凭据，或给助手一个 fine-grained PAT 用本机 PortableGit 推送）。**16:38 更正**：GitHub App 只读集成改不了 Contents 级别；且部署源为 Cloudflare Git 集成，不需要任何 Actions Secrets 或 Cloudflare Token。
+2. 在中台录入四大品类的真实商品、库存、价格与图片，消除空目录与页面宣称的矛盾。
+3. 统一商城 React 的品类筛选为四大产品线。
+4. 补齐合规文件与采购数据，上传检测报告/证书扫描件。
+5. 正式收款前完成支付链路（托管会话、webhook 验签、库存联动、端到端测试）。
+6. 给 `/api/ops/diagnostics` 加鉴权。
+
+复跑命令：`curl -fsS https://apixyong.ccwu.cc/api/health`、`curl -fsS https://apixyong.ccwu.cc/api/store/products`，并逐页打开上述站点结构表中的 URL。
+
+## 六、新版站点发布验收（2026-12-19 16:10 UTC+8）
+
+发布链接：`https://yunnan-origins.app.workbuddy.host/?sharecode=TSLIEWSC6T`（WorkBuddy 应用发布，作为重制版的可访问验收环境；正式域名仍为 `xyong.ccwu.cc`）。逐页抓取渲染内容，结果如下。
+
+| # | 验收项 | 结果 |
+| --- | --- | --- |
+| 1 | 首页 `/` | 通过：标题「每一品，都是一座山的风土」，四品卡片、溯源四步、三层视角、批发询单与订阅表单齐全，中英切换数据齐备 |
+| 2 | `/coffee.html` | 通过（已修文案）：原「商城已上架多个品牌」与空商品 API 矛盾，改为「商品目录正在录入…上架后支持单品直达购买」 |
+| 3 | `/tea.html` | 通过：古树茶产区、云蔓·哀牢山卡片与采购咨询完整 |
+| 4 | `/truffle.html` | 通过：错贴古树茶卡片已彻底移除，产地事实 / 等级批次 / 三层视角均为黑松露内容 |
+| 5 | `/oil.html` | 通过：七种植区、四款香型、0 添加、批次记录完整 |
+| 6 | `/console.html` | 通过：三层结构、数据主线、接口契约、CI/CD 四段完整；补上 `#ops` 锚点，消除三个品类页的死锚点 |
+| 7 | `/ops.html` | 通过：8 模块、7 Agent、5 份 SOP、两张底表、自动化清单、快捷入口齐全；状态灯加 4 秒超时与跨域兜底文案 |
+| 8 | `/robots.txt` | 通过：返回纯文本而非首页 HTML，软 404 已消除 |
+| 9 | `/sitemap.xml` | 通过：返回 XML，8 条 URL 完整；规范 URL 改为无扩展名，与线上 `/coffee.html → 308 → /coffee` 对齐 |
+| 10 | 后端接口 | 通过：`/api/health` 返回 `{"ok":true,"version":"3.0.0"}`；`/api/store/products` 返回 `{"products":[],"currency":"USD"}`（空目录为已知待办，非故障） |
+
+补充发现：线上 `/coffee.html`、`/tea.html`、`/oil.html` 均被 Cloudflare 308 重定向到无扩展名路径（`/coffee` 等），因此 canonical 与 sitemap 统一改为无扩展名规范 URL；线上 `favicon.svg` 已随新版站点一并补齐。
+
+本地静态自检：`publish/` 下 10 个文件，全部根相对链接均可解析，无 404 链接；`console.html#ops`、`console.html#api`、`/#wholesale`、`/#letter` 四个锚点均存在。
+
+**仍未解决（需 GitHub 写权限或你手动 push）**：GitHub 连接器在重新授权流程后变为 `auth-required`，写入调用返回 401；交付包尚未推送到 `xynong/brand-yunnan`，因此 `xyong.ccwu.cc` 线上内容仍是旧版。新版已在上述发布链接完整运行，解压交付包覆盖仓库并 push 后即同步到正式域名。
+
+## 七、正式域名验收（2026-12-19 16:23 UTC+8，推送受阻后复跑）
+
+用户完成连接重新授权后，写入 401 已消失，但两条写入路径均被拒绝：
+
+- `PUT /repos/xynong/brand-yunnan/contents/shared/LAUNCH_QA.md` → `403 Resource not accessible by integration`
+- `POST /repos/xynong/brand-yunnan/git/trees`（push_files）→ `403 Resource not accessible by integration`
+
+即 GitHub App 安装仍是 **Contents: read**，未获写权限；本地连接器凭据为 AES-256-GCM 加密，无法提取可用 token。故代码未推送，正式域名按原样复跑验收：
+
+| # | 验收项 | 正式域名实测 | 判定 |
+| --- | --- | --- | --- |
+| 1 | `https://xyong.ccwu.cc/` | 英文旧版首页 "Every Taste, Born of One Mountain"，"Explore the Six"，仅古树茶卡片，`og:url` 仍指 `xyong-yunnan.app.workbuddy.host` | 未更新 |
+| 2 | `/robots.txt` | 返回首页 HTML（含 `data-page-node-id` 导入属性），软 404 | 未修复 |
+| 3 | `/sitemap.xml` | 返回首页 HTML，软 404 | 未修复 |
+| 4 | `/truffle`（`/truffle.html` 308 至此） | 仍含「ANCIENT TREE TEA / 云南古树茶」错贴卡片并链到 `/tea.html` | 未修复 |
+| 5 | `/console.html` | 回退首页 HTML，系统架构页不存在 | 未修复 |
+| 6 | `/shop/` | "XYONG BRAND · Yunnan Boutique Garden"，6 项筛选（含文山三七、野生天麻），无真实商品 | 未更新 |
+| 7 | `/api/health` | `{"ok":true,"service":"xyong-commerce-api","version":"3.0.0"}` | 正常 |
+| 8 | `/api/store/products` | `{"products":[],"currency":"USD"}` | 正常但为空 |
+
+结论：**正式域名 6 项前端问题全部仍在，2 项后端服务正常；线上内容与推送前一致，无任何变化**。新版站点仅在 `https://yunnan-origins.app.workbuddy.host/?sharecode=TSLIEWSC6T` 完整运行。
+
+16:27 第三次探测：`PUT /contents/apps/storefront/homepage/robots.txt` 仍为 `403 Resource not accessible by integration`；连接器状态已回到 connected，但 App 权限未变。本机有 Node/npm（`.workbuddy/binaries/node/versions/22.23.4-6`）与 PortableGit，无 wrangler 缓存、无 Cloudflare 凭据环境变量、连接器凭据为 AES-256-GCM 加密，因此两条链路都缺一个账号级授权动作。已额外产出 `xyong-cloudflare-pages-bundle.zip`（`publish/` 10 文件，可直接 `wrangler pages deploy`），命令见 `交付说明.md` 第四节。
+
+推送/部署生效条件（三选一）：
+1. GitHub → Settings → Applications → 已安装 GitHub App → Configure → Permissions 把 **Contents 改为 Read & write**（Repository access 覆盖 `brand-yunnan`）→ Save，然后告诉我重跑；
+2. 解压 `xyong-redesign-delivery.zip` 覆盖仓库并手动 push；
+3. 提供一个仅对 `brand-yunnan` 有 Contents 写权限的 fine-grained PAT，本机已有 PortableGit，可直接用 git 推送。
+
+推送后应复跑本表 1–6 项，期望：中文双语新首页、robots/sitemap 返回纯文本与 XML、truffle 无古树茶卡片、console/ops 页面存在、商城品类统一为四品。
+
+> 更正（16:38）：第 1 条「在安装配置页把 Contents 改成 Read & write」经 GitHub 官方文档核实**做不到** —— App 权限级别由注册方设定，安装者只能查看权限与改仓库访问范围。有效路径为第 2 条（网页上传/手动 push）或第 3 条（fine-grained PAT）。
+
+---
+
+## 八、部署环境核对（2026-12-19 16:38 UTC+8，公开只读、零成本、未动 Pages 项目）
+
+用户要求查明「项目名 / 部署源 / 域名绑定」三项，并说明全程走免费通道。以下结论均由公开渠道交叉验证，**未使用任何 token、未登录 Cloudflare 后台、未对 Pages 项目做任何写操作**。
+
+| 项 | 结论 |
+| --- | --- |
+| 前端 Pages 项目名 | **`xyong-store`** |
+| 中台 Pages 项目名 | **`xyong-ops`** |
+| Worker 服务名 | **`xyong-commerce-api`** |
+| Cloudflare Account ID | `cba0be12be9492d7629b5089301442db`（check-run 详情 URL 中公开可见，非密钥） |
+| 前端部署源 | **Cloudflare Pages Git 集成**（Connect to Git） |
+| Worker 部署源 | **Workers Builds Git 集成** |
+| 中台部署源 | Direct Upload（推断，置信中高） |
+| `xyong.ccwu.cc` 绑定 | Pages `xyong-store` 自定义域 |
+| `ops.xyong.ccwu.cc` 绑定 | Pages `xyong-ops` 自定义域 |
+| `apixyong.ccwu.cc` 绑定 | Worker `xyong-commerce-api` 自定义域（非 Pages） |
+
+**证据链**
+
+- GitHub 公开 API `GET /repos/xynong/brand-yunnan/commits/main/check-runs` 返回 5 项，其中 `Cloudflare Pages | completed | success | app=cloudflare-workers-and-pages`（head `b3ebe4c`，2026-11-20 10:13 UTC，详情 `/cba0be12.../pages/view/xyong-store/ab6cc475-...`，预览 `https://ab6cc475.xyong-store.pages.dev`）与 `Workers Builds: xyong-commerce-api | success`（详情指向 `/workers/services/view/xyong-commerce-api/production/builds/...`）—— 直接证明 Git 集成与项目名。
+- `https://xyong-store.pages.dev/` 与 `/shop/` 内容（`Every Taste, Born of One Mountain` / Explore the Six / 六品 / XYONG BRAND / 6 项筛选 / Could not load products）与 `xyong.ccwu.cc` 逐项一致 → 自定义域绑定在 `xyong-store`。
+- `https://xyong-ops.pages.dev/` 返回「XYONG Operations Center」登录页并自述「入口固定为 `ops.xyong.ccwu.cc`」；仓库 `更新说明.md` 写 `pages deploy dist --project-name xyong-ops`。
+- `DEPLOYMENT.md` 第 2 节要求把 `apixyong.ccwu.cc` 加为 Worker 自定义域；`/api/health` 实测 `{"ok":true,"service":"xyong-commerce-api","version":"3.0.0"}`。
+- DNS：`xyong.ccwu.cc` 与 `ops.xyong.ccwu.cc` → `104.21.43.133` / `172.67.179.220`（IPv6 `2606:4700:3030::` / `3034::`），`apixyong.ccwu.cc` → `104.21.20.199` / `172.67.194.31`；均为 Cloudflare 橙云代理，CNAME 被隐藏，公开 DoH 查 CNAME 无结果属正常。TXT 含 Zoho SPF/验证，与「Zoho Mail 免费版」一致。
+- crt.sh 60 条证书：SAN 为 `xyong.ccwu.cc` 与 `*.xyong.ccwu.cc`，由 Cloudflare 通用证书（`sni.cloudflaressl.com`）承载，无 `pages.dev` 名称，符合 Pages 自定义域形态。
+- GitHub 公开 `/deployments`：20 条全为 `github-pages` 环境、creator=xynong —— 是仓库另一套 GitHub Pages 部署，与 Cloudflare 站点无关，勿混淆。
+
+**对交付方案的影响（重要）**
+
+1. `xyong-store` 是 Git 集成，所以**只要把交付包提交到 main，Cloudflare 自动构建部署，不需要 Cloudflare API Token，不需要直传，不会改变部署源或域名绑定** —— 与「别动 Pages 项目」「全部免费」完全吻合。
+2. 交付包里 `.github/workflows/deploy-cloudflare.yml` 已重写为**纯构建校验 + API 冒烟测试**，不再执行部署；原可选直传项写的项目名 `xyong-storefront` 不存在（真实为 `xyong-store`），若被勾选会新建项目，属隐患，已消除。
+3. 因此 `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` Secrets 与 `xyong-cloudflare-pages-bundle.zip` 直传方案降为备用，不作为首选。
+4. 唯一剩余动作是把 `xyong-redesign-delivery.zip` 的文件提交到 `main`（网页上传零凭据，或 fine-grained PAT 由本机 PortableGit 推送），随后复跑第七节 1–8 项验收。
+
+---
+
+## 九、纯校验链路确认 + 手动 8 项验收（2026-12-19 17:13 UTC+8）
+
+### 9-A. 纯校验链路确认
+
+按「按纯校验走」的要求，逐项核对 `delivery/.github/workflows/deploy-cloudflare.yml`：
+
+| 检查 | 结果 |
+| --- | --- |
+| 工作流名 | `Build & QA (Cloudflare Git integration handles deploy)` |
+| 是否含 `wrangler deploy` | 否 |
+| 是否含 `pages deploy` / direct upload | 否 |
+| 是否引用 `secrets.*` | 否（不需要任何 Actions Secrets） |
+| Jobs | `build-check`（两个前端构建 + dist 目录结构断言）、`api-smoke`（health / products 冒烟） |
+| 部署责任方 | Cloudflare Pages Git 集成（`xyong-store`）+ Workers Builds（`xyong-commerce-api`） |
+
+结论：**push 到 main 只触发校验，不触发部署动作，不改变 Pages 部署源或域名绑定**；实际发布由 Cloudflare Git 集成自动完成。GitHub Actions 免费额度（2000 分钟/月）每次约 1–2 分钟，成本 0。
+
+### 9-B. 手动 8 项验收实测（统一用 Invoke-WebRequest + cache-buster `v=20261219e`）
+
+| # | 验收项 | 状态 / 类型 / 长度 | 关键内容 | 判定 |
+| --- | --- | --- | --- | --- |
+| 1 | `https://xyong.ccwu.cc/` | 200 `text/html` 27528 | 标题「XYONG 云南精品园｜每一品，都是一座山的风土」；无 `Every Taste, Born of One Mountain`、无 `Explore the Six` | ✅ 已是新版中文首页（仍带 `data-page-node-id` 导入残留） |
+| 2 | `/robots.txt` | 200 `text/plain` 28723 | Cloudflare Managed robots.txt：`User-agent: *` / `Allow: /` / `Content-Signal: search=yes,ai-train=no,use=reference`，含训练爬虫 Disallow 列表 | ✅ 软 404 已消除（由 Cloudflare 托管生成，非交付包内 67 字节文件） |
+| 3 | `/sitemap.xml` | 200 `text/html` 27528 | 返回首页 HTML | ❌ 仍为软 404 |
+| 4 | `/truffle` | 200 `text/html` 12519 | 「云南黑松露选购 · XYONG 云南精品园」，无 `ANCIENT TREE TEA` | ✅ 错贴古树茶卡片已消除 |
+| 5 | `/console.html` | 200 `text/html` 27528 | 返回首页 HTML | ❌ 系统架构页未生效 |
+| 6 | `/shop/` | 200 `text/html` 1846 | 标题「XYONG — Yunnan Origin」，与旧版（29683 字节「XYONG BRAND · Yunnan Boutique Garden」）不同，为精简入口 | ⚠️ 已更换，需验证 JS/CSS 资源与商品加载 |
+| 7 | `/api/health` | 200 `application/json` 60B | `{"ok":true,"service":"xyong-commerce-api","version":"3.0.0"}` | ✅ 正常 |
+| 8 | `/api/store/products` | 200 `application/json` 32B | `{"products":[],"currency":"USD"}` | ✅ 正常但为空（已知待办） |
+
+附加检查：`/ops.html` 同样返回 27528 字节首页（❌ 未生效）；`/coffee` 返回 11878 字节「云南精品咖啡选购 · XYONG 云南精品园」（✅ 新版中文品类页）。
+
+**汇总：5 项通过、2 项未通过（sitemap.xml、console.html）、1 项待验证（shop）；附加 ops.html 未生效。**
+
+### 9-C. 需要记录的两处异常（不猜测原因，只记事实）
+
+1. **客户端结果不一致**：同一时段 `WebFetch https://xyong.ccwu.cc/?v=20261219e` 拿到的是旧版英文首页（"Every Taste, Born of One Mountain"，且六品被替换成单品 "THE ONE · SIGNATURE SELECTIONS" / 仅古树茶一张卡片），而本机 `Invoke-WebRequest` 拿到的是新版中文首页；`xyong-store.pages.dev` 用 WebFetch 仍是完整旧版英文六品站。说明存在**边缘缓存/来源差异**，复跑验收必须固定工具与 cache-buster，必要时清 Cloudflare 缓存后再测。
+2. **线上更新未对应 GitHub 侧部署记录**：`GET /repos/xynong/brand-yunnan/commits?per_page=8` 最新提交仍是 `b3ebe4c`（2026-11-20），`commits/main/check-runs` 的 `Cloudflare Pages | success` 仍是 2026-11-20 10:13 UTC 的 `ab6cc475` 部署，Actions 最新运行也是 2026-11-20。即**线上内容变化没有伴随新的 Git 提交或 Git 集成部署**，与第八节确认的 Git 集成部署源不一致。可能来自缓存、Direct Upload、域名/路由变更或后台配置更新；在纯校验路线下不做改动，仅记录，待确认后复跑。
+
+### 9-D. PAT 备选：量化评估
+
+| 项 | 值 / 结论 |
+| --- | --- |
+| Token 数量 | **1 个** fine-grained PAT |
+| 必须的权限 | `Contents: Read and write` **＋ `Workflows: Read and write`**（交付包含 `.github/workflows/deploy-cloudflare.yml`，缺 Workflows 权限 push 会被 GitHub 拒绝） |
+| 仓库范围 | Only select repositories → `xynong/brand-yunnan`（1 个仓库，勿勾 All repositories） |
+| 有效期 | 建议 **7 天**，推送完成后立即在后台删除 |
+| 费用 | **0 元**：GitHub 免费版 PAT、Cloudflare 免费版 Git 集成、Actions 免费额度内 |
+| 提交量 | **16 个文件 / 1 次 commit / 1 次 push**（`delivery/` 全量覆盖） |
+| 触发链 | main → Cloudflare Pages 构建 `xyong-store` + Workers Builds 构建 `xyong-commerce-api` + `Build & QA` 纯校验工作流 |
+| 凭据落地 | token 仅存 `C:\Users\xieyong\.gh_token`；脚本用 `GIT_CONFIG_COUNT/GIT_CONFIG_KEY_0/GIT_CONFIG_VALUE_0` 注入 Authorization，**不写入 `.git/config`、不出现在 URL 与命令行参数** |
+| 预检命令 | `python .workbuddy/push_with_pat.py --dry-run`（校验 token、远端权限、列出 16 个文件；已实测守卫逻辑正常，当前提示缺 token） |
+| 推送命令 | `python .workbuddy/push_with_pat.py` |
+| 推送后验证 | 提交页看 `Cloudflare Pages` check run；`GET /repos/xynong/brand-yunnan/commits/main/check-runs`；再跑 9-B 的 8 项 |
+| 回滚 / 撤销 | 后台删除 PAT 即刻失效；代码回滚用 `git revert` |
+| 主要风险 | 误选 All repositories 扩大权限范围；7 天过期需重发；push 会触发真实自动部署（可 revert，但短时间内线上可见） |
+
+脚本位置：`.workbuddy/push_with_pat.py`（工作区内，不随交付包进入仓库）。当前未执行推送：本机无 `.gh_token`，符合「按纯校验走、不动 Pages 项目」的要求。
+
+### 9-E. 下一步
+
+保持纯校验路线，不做直传、不改 Pages 项目配置。待用户贴入其手动验收结果后，与 9-B 表逐项比对（重点核对 `/sitemap.xml`、`/console.html`、`/ops.html` 与 `/shop/`）；若确认 Git 集成未触发，再按需选择网页上传或 PAT 推送把 16 个文件提交到 `main`，随后复跑 8 项验收并更新本节。

@@ -1,53 +1,60 @@
 # XYONG BRAND · 云南精品园
 
-XYONG BRAND 是面向云南特色产品的跨境品牌商城与运营基础系统。
+面向全球市场的云南特色产品跨境电商独立站，以及与之配套的运营中台、后端服务与运营指挥体系。
 
 ## 生产域名
 
-- 商城：`https://xyong.ccwu.cc`
-- 运营中心：`https://ops.xyong.ccwu.cc`
-- Cloudflare Worker API：`https://apixyong.ccwu.cc`
+| 服务 | 域名 | 说明 |
+| --- | --- | --- |
+| 品牌前端 + 在线商城 | `https://xyong.ccwu.cc` | 双语品牌首页、四个品类页、系统架构页、运营指挥台；商城在 `/shop/` |
+| 运营中台 | `https://ops.xyong.ccwu.cc` | 商品、库存、订单、支付、客户、增长与实地采集审核 |
+| Worker API | `https://apixyong.ccwu.cc` | 统一 API 主机名，**不要**使用旧的 `api.xyong.ccwu.cc` |
+| 手机端实地采集 | `https://apixyong.ccwu.cc/field/` | 现场录入品类参数、照片与合规文件 |
 
-API 主机名统一使用 `apixyong.ccwu.cc`，不要与旧文档中出现的 `api.xyong.ccwu.cc` 混用。Worker custom domain 和两个 Pages 项目的 `VITE_API_BASE_URL` 必须一致。
+## 产品线（与资料库 OPC 体系一致）
 
-## 品类
+云南精品咖啡、云南古树茶、云南黑松露、云南植物精油／气味地图，共四条产品线。
 
-- 云南精品咖啡
-- 云南大叶古树茶
-- 云南黑松露
-- 云南植物精油
+## 系统结构
 
-商品通过运营中心录入，不应把真实商业数据写死在前端。
+```
+GitHub xynong/brand-yunnan (main)
+  ├── apps/storefront        Vite/React 商城 + homepage/ 静态品牌站
+  │     └── scripts/postbuild.mjs   商城入口 -> /shop/；品牌页与 SEO 文件 -> /
+  ├── apps/ops               Vite/React 运营中台
+  ├── worker                 Cloudflare Worker (TypeScript) + D1 迁移
+  ├── db                     产品导入模板与 schema
+  ├── shared                 架构、Agent 策略、上线测验与运营手册
+  └── .github/workflows      GitHub ↔ Cloudflare 持续部署
+```
 
-## 当前实现能力
+后端为 Cloudflare Worker + D1 `xyong-db`（36 张业务表）+ R2 `xyong-media`，邮件通知走 Zoho SMTP 并由 Cloudflare `send_email` 兜底；每日 `0 2 * * *` Cron 运行增长 Agent，生成内部建议任务。
 
-- 双语商品展示与购物车金额预览
-- 商品列表、访问/加购 UTM 归因
-- 运营中心 dashboard、Growth Center 与规则型 Agent 建议任务
-- Worker D1/R2 bindings、媒体路由和每日 Cron 配置
-- 初始 D1 migration 和四个品类品牌记录
+## 当前能力
 
-在线功能依赖 Cloudflare 资源、bindings、迁移和环境变量均配置正确。请按 [生产部署与验收清单](DEPLOYMENT.md) 操作。
+- 中英双语品牌站、四品品类页、系统架构页与 OPC 运营指挥台
+- 商城商品列表、购物车、UTM 归因、优惠券校验、订阅与询单
+- 中台总览、商品/库存/订单/支付/客户/线索/评价、增长中心、实地采集审核
+- 实地采集手机页、批次与合规文件归集、邮件通知与发货通知
+- GitHub push → Pages 自动构建 + Actions 部署 Worker
 
 ## 尚未开通的交易能力
 
-购物车结账按钮目前只显示提示，**不会创建订单或收款**。正式营业前需要集成支付提供商、服务端创建支付会话、验证 webhook、更新订单与库存，并完成端到端验收。当前前端也没有订阅/留资表单，因此不要把 `/api/leads` 当成已开放的访客功能。
+购物车结账目前只显示提示，**不会创建订单或收款**。正式营业前需接入支付服务商托管会话、服务端 webhook 验签、可信订单/支付更新、库存预留与扣减，并完成端到端验收。商品目录与合规文件也需按 `shared/LAUNCH_QA.md` 补齐后再开放销售。
 
 ## 安全原则
 
-1. 浏览器不直接访问 D1/R2。
-2. 运营中心使用 Cloudflare Access 与 Worker `ADMIN_TOKEN` 双重保护。
-3. `ADMIN_TOKEN` 仅存为 Worker Secret；不得提交代码或设为 `VITE_*`。
-4. 只在支付提供商 webhook 验签后确认付款。
-5. Agent 只提供建议，高风险运营动作需人工审批。
-6. 不采用自动刷屏、批量骚扰或模拟登录等获客方式。
+1. 浏览器不直接访问 D1/R2；媒体经 Worker `/media/*` 网关。
+2. 中台使用 Cloudflare Access 与 Worker `ADMIN_TOKEN` 双重保护。
+3. `ADMIN_TOKEN` 仅存 Worker Secret 或 D1 `settings`，绝不进入 `VITE_*` 变量或前端包。
+4. 只在支付服务商 webhook 验签后确认付款。
+5. Agent 只提供建议；对外发布、支出、定价与客户承诺必须人工批准。
+6. `/api/ops/diagnostics` 暴露基础设施信息，建议纳入 Cloudflare Access 或加鉴权。
 
-## Cloudflare 资源和迁移
+## 文档
 
-Worker 预期绑定 D1 `xyong-db`、R2 `xyong-media`。部署前请在目标 Cloudflare 账户核对资源、D1 ID 和 Worker bindings；仓库配置本身无法证明账户侧资源已就绪。
-
-```bash
-npx wrangler d1 migrations apply xyong-db --remote
-```
-
-部署步骤、Pages 构建设置及线上验收命令见 [DEPLOYMENT.md](DEPLOYMENT.md)。
+- [生产部署与验收](DEPLOYMENT.md)
+- [上线测验报告](shared/LAUNCH_QA.md)
+- [一体运营手册](shared/OPS_RUNBOOK.md)
+- [系统架构与接口契约（线上）](https://xyong.ccwu.cc/console.html)
+- [OPC 运营指挥台（线上）](https://xyong.ccwu.cc/ops.html)

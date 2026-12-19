@@ -1,7 +1,7 @@
 // 构建后处理：
 // 1) 把 Vite 产出的商城入口 index.html 移到 dist/shop/index.html（商城地址 /shop/）
 // 2) 把品牌首页（homepage/ 静态文件）复制到 dist 根目录（首页地址 /）
-// 这样同一个 Pages 项目同时承载「品牌门面」与「在线商城」。
+// 同一个 Pages 项目同时承载：品牌门面 / 品类页 / 系统页 / 在线商城 / SEO 文件。
 import { cp, mkdir, rename, rm, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -26,8 +26,14 @@ if (existsSync(entry)) {
   console.log('[postbuild] 商城入口 -> /shop/index.html');
 }
 
+const STATIC_FILES = [
+  'assets', 'coffee.html', 'tea.html', 'truffle.html', 'oil.html',
+  'console.html', 'ops.html', 'styles.css', 'main.js', 'favicon.svg',
+  'index.html', 'robots.txt', 'sitemap.xml'
+];
+
 if (existsSync(home)) {
-  for (const name of ['assets', 'coffee.html', 'tea.html', 'truffle.html', 'oil.html', 'styles.css', 'main.js', 'favicon.svg', 'index.html']) {
+  for (const name of STATIC_FILES) {
     const src = join(home, name);
     if (!existsSync(src)) continue;
     await cp(src, join(dist, name), { recursive: true, force: true });
