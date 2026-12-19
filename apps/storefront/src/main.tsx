@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
+// 由 db/product-catalog.csv 生成，改数据后跑 scripts/sync-catalog.py --generate
+import catalogCopy from './catalog.generated.json';
 
 const API = import.meta.env.VITE_API_BASE_URL || 'https://apixyong.ccwu.cc';
 const LANGUAGE_KEY = 'xyong-storefront-language';
@@ -26,6 +28,8 @@ type Product = {
   available_qty?: number;
   brand_name?: string;
   spec?: string;
+  gallery?: string[];
+  data_status?: string;
 };
 
 type ProductRow = Record<string, unknown>;
@@ -192,30 +196,10 @@ const categoryNames: Record<string, Record<Language, string>> = {
 
 const categorySlugs = ['coffee', 'tea', 'truffle', 'essential-oil'] as const;
 
-// 商品资料目前只存中文（数据库单语）。英文界面用这份对照表输出纯英文，
-// 未收录的新商品自动回退中文，不会出现半中半英。
-type LocalizedCopy = { name: string; origin?: string; altitude?: string; description?: string; spec?: string };
-const englishContent: Record<string, LocalizedCopy> = {
-  'COF-NUJ-001': {
-    name: 'Yunnan Specialty Coffee · Typica Washed',
-    origin: 'Yunman Estate, Lushui, Nujiang, Yunnan',
-    altitude: '1,500 m',
-    description: 'Typica | Washed | Light roast | Cupping 89 | Moisture 11.5% | 18 mesh | Defect 3% | 30kg jute bag. Notes: nut, longan, honey, lemon. Organic conversion certificate 375OP2501270.',
-    spec: '30kg / jute bag · green bean',
-  },
-  'TEA-LC-001': {
-    name: 'Yunnan Ancient Tree Tea',
-    description: 'Origin, grade and specifications to be filled with the real sourcing data.',
-  },
-  'TRU-001-100g': {
-    name: 'Yunnan Black Truffle',
-    description: 'Grade, origin, harvest season and specifications to be filled with the real sourcing data.',
-  },
-  'SKU-1793888955283': {
-    name: 'Yunnan Botanical Essential Oil',
-    description: 'Botanical source, extraction method, composition and specifications to be filled with the real sourcing data.',
-  },
-};
+// 英文界面用 CSV 生成的对照表输出纯英文，未收录的新 SKU 自动回退中文。
+// gallery 为实拍图集，主图仍由 D1 的 cover_url 驱动。
+type LocalizedCopy = { name: string; origin?: string; altitude?: string; description?: string; spec?: string; gallery?: string[] };
+const englishContent: Record<string, LocalizedCopy> = catalogCopy as Record<string, LocalizedCopy>;
 
 function optionalNumber(value: unknown): number | undefined {
   if (value === null || value === undefined || value === '') return undefined;
@@ -289,6 +273,32 @@ function ProductImage({ src, alt, fallback }: { src?: string; alt: string; fallb
       loading="lazy"
       onError={() => setFailed(true)}
     />
+  );
+}
+
+// 实拍图集：主图 + 缩略图，点击切换。图片全部来自 CSV 的 gallery 列。
+function ProductGallery({ src, photos, alt, fallback }: { src?: string; photos: string[]; alt: string; fallback: string }) {
+  const list = Array.from(new Set([src, ...photos].filter(Boolean) as string[]));
+  const [active, setActive] = useState(0);
+  return (
+    <>
+      <ProductImage key={list[active]} src={list[active]} alt={alt} fallback={fallback} />
+      {list.length > 1 && (
+        <div className="photo-strip">
+          {list.map((u, i) => (
+            <button
+              type="button"
+              key={u}
+              className={i === active ? 'active' : ''}
+              onClick={() => setActive(i)}
+              aria-label={`${alt} · photo ${i + 1}`}
+            >
+              <img src={imageSrc(u)} alt="" loading="lazy" />
+            </button>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -599,6 +609,8 @@ function App() {
   // 中英分离：英文界面用英文对照表，缺失字段宁可留空也不混排中文。
   const localized = (product: Product) => {
     const en = englishContent[product.sku];
+    // 实拍图集优先取 API 富化结果，回退到 CSV 生成的对照表。
+    const gallery = (product.gallery?.length ? product.gallery : en?.gallery) || [];
     const clean = (value?: string) =>
       value && !/[\u4e00-\u9fa5]/.test(value) ? value : undefined;
     const altitude = (value?: string) =>
@@ -610,6 +622,7 @@ function App() {
         altitude: en?.altitude || altitude(product.altitude),
         description: en?.description || clean(product.description_en),
         spec: en?.spec || clean(product.spec),
+        gallery,
       };
     }
     return {
@@ -618,6 +631,7 @@ function App() {
       altitude: altitude(product.altitude),
       description: product.description_zh || product.description,
       spec: product.spec,
+      gallery,
     };
   };
   const productName = (product: Product) => localized(product).name;
@@ -690,8 +704,9 @@ function App() {
               return (
                 <article className="card" key={product.sku}>
                   <div className="image">
-                    <ProductImage
+                    <ProductGallery
                       src={product.image_url}
+                      photos={copy.gallery || []}
                       alt={copy.name}
                       fallback={categoryName(product.category)}
                     />

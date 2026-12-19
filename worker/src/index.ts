@@ -14,6 +14,8 @@ declare module 'cloudflare:sockets' {
 }
 
 import { FIELD_PAGE_HTML } from './field_page';
+// 商品目录唯一数据源：由 db/product-catalog.csv 生成（scripts/sync-catalog.py --generate）
+import { SEED_PRODUCTS, FOUR_CATEGORIES } from './catalog.generated';
 
 export interface Env {
   DB: D1Database;
@@ -458,26 +460,12 @@ async function performCheckout(env: Env, b: any) {
   };
 }
 
-// ================= 四品目录自举（幂等，不覆盖运营数据） =================
-// 线上 D1 只有表结构没有商品，导致商城空白、中台无货可管。
-// Worker 部署后首个请求自动补齐四大品类与四支首发商品，并把三七/天麻等
-// 非四品分类与商品下线。全部用 INSERT OR IGNORE / UPDATE，不动已有运营数据。
+// ================= 四品目录自举（CSV 驱动，REV 受控 upsert） =================
+// 目录数据来自 worker/src/catalog.generated.ts（由 db/product-catalog.csv 生成）。
+// 每次 Worker 部署后首个请求执行：仅当该 SKU 的 CSV 内容 REV 变化时才覆盖商品字段，
+// 运营在中台的手工改动不会被部署抹掉；库存只在首次插入时补齐，之后由订单与中台维护。
+// 非四品分类与商品一律下线（三七、天麻等）。
 let catalogSeeded = false;
-const FOUR_CATEGORIES: [string, string, string][] = [
-  ['coffee', '云南精品咖啡', 'Yunnan Specialty Coffee'],
-  ['tea', '云南古树茶', 'Ancient Tree Tea'],
-  ['truffle', '云南黑松露', 'Black Truffle'],
-  ['essential-oil', '云南植物精油', 'Botanical Essential Oil'],
-];
-// 占位目录：产地/规格/认证/风味来自资料库「产品采购数据」真实表；
-// 售价、成本、库存为占位值（用户补充真实数据后由 db/product-catalog.csv 覆盖）。
-// selling_points 里的 PLACEHOLDER 标记仅用于中台识别，商城前端不展示该字段。
-const SEED_PRODUCTS = [
-  { sku: 'COF-NUJ-001', category: 'coffee', name: '云南精品咖啡 · 铁皮卡水洗', origin: '云南省怒江州泸水市云蔓庄园，海拔 1500m', altitude: '1,500 m', unit: '麻袋', weight: '30kg', price_cents: 2800, cost_cents: 1400, cover_url: 'https://xyong.ccwu.cc/assets/product-coffee.jpg', description: '铁皮卡 Typica｜水洗｜浅烘｜杯测 89 分｜含水率 11.5%｜18 目｜瑕疵率 3%｜30kg 麻袋。风味：坚果、桂圆、蜂蜜、柠檬；保质期生豆 2 年 / 熟豆 1 年。有机转换认证书编号 375OP2501270。', selling_points: 'PLACEHOLDER_PRICE|真实采购数据|有机转换认证 375OP2501270|杯测89分|水洗浅烘', on_hand: 60 },
-  { sku: 'TEA-LC-001', category: 'tea', name: '云南古树茶', origin: '', altitude: '', unit: '份', weight: '', price_cents: 3900, cost_cents: 1900, cover_url: 'https://xyong.ccwu.cc/assets/product-tea.jpg', description: '产地、品类、等级、规格等采购数据待补充；照片与检测报告待上传。', selling_points: 'PLACEHOLDER_ALL|采购数据待补充', on_hand: 40 },
-  { sku: 'TRU-001-100g', category: 'truffle', name: '云南黑松露', origin: '', altitude: '', unit: '份', weight: '', price_cents: 8900, cost_cents: 5200, cover_url: 'https://xyong.ccwu.cc/assets/product-truffle.jpg', description: '等级、产地、采收季、规格等采购数据待补充；照片与检测报告待上传。', selling_points: 'PLACEHOLDER_ALL|采购数据待补充', on_hand: 25 },
-  { sku: 'SKU-1793888955283', category: 'essential-oil', name: '云南植物精油', origin: '', altitude: '', unit: '份', weight: '', price_cents: 3200, cost_cents: 1500, cover_url: 'https://xyong.ccwu.cc/assets/product-oil.jpg', description: '植物来源、提取方式、成分、规格等采购数据待补充；照片与安全报告待上传。', selling_points: 'PLACEHOLDER_ALL|采购数据待补充', on_hand: 50 },
-];
 
 async function tableInfo(env: Env, table: string) {
   const r = await env.DB.prepare(`PRAGMA table_info(${table})`).all<any>();
@@ -491,15 +479,15 @@ async function ensureCatalog(env: Env) {
     const cc = await tableInfo(env, 'categories');
     if (!cc.length) return;
     const cn = cc.map(c => c.name);
-    const allowed = FOUR_CATEGORIES.map(c => `'${c[0]}'`).join(',');
+    const allowed = FOUR_CATEGORIES.map(c => `'${c.slug}'`).join(',');
     if (cn.includes('active')) {
       await env.DB.prepare(`UPDATE categories SET active=0 WHERE slug NOT IN (${allowed})`).run();
     }
-    for (const [slug, name, nameEn] of FOUR_CATEGORIES) {
-      const row: any = { slug, name, active: 1 };
-      const idCol = cc.find(c => c.name === 'id');
-      if (idCol && idCol.type.includes('TEXT')) row.id = 'cat-' + slug;
-      if (cn.includes('name_en')) row.name_en = nameEn;
+    for (const c of FOUR_CATEGORIES) {
+      const row: any = { slug: c.slug, name: c.name, active: 1 };
+      const idCol = cc.find(x => x.name === 'id');
+      if (idCol && idCol.type.includes('TEXT')) row.id = 'cat-' + c.slug;
+      if (cn.includes('name_en')) row.name_en = c.name_en;
       const keys = Object.keys(row).filter(k => cn.includes(k));
       await env.DB.prepare(`INSERT OR IGNORE INTO categories (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`)
         .bind(...keys.map(k => row[k])).run();
@@ -512,38 +500,45 @@ async function ensureCatalog(env: Env) {
     if (!pc.length) return;
     const pn = pc.map(c => c.name);
     const idCol = pc.find(c => c.name === 'id');
-    // 一次性迁移：把上一版纯占位商品（selling_points 为旧标记）换成真实采购数据占位，
-    // 精确匹配旧值，用户后续录入的真实数据（含 PLACEHOLDER 标记或自定义值）不会被覆盖。
-    const LEGACY: Record<string, string> = {
-      'COF-NUJ-001': '高海拔|日晒|单一产区|可溯源批次',
-      'TEA-LC-001': '古树|手工采摘|晒青|可溯源批次',
-      'TRU-001-100g': '野生|当季|冷链|可溯源批次',
-      'SKU-1793888955283': '天然|无合成香精|小批量|可溯源批次',
-    };
     for (const p of SEED_PRODUCTS) {
+      const marker = `|REV=${p.rev}`;
       const row: any = {
         sku: p.sku, name: p.name, category_id: catId[p.category], origin: p.origin, altitude: p.altitude,
-        description: p.description, selling_points: p.selling_points, unit: p.unit, weight: p.weight,
-        price_cents: p.price_cents, cost_cents: p.cost_cents, safety_stock: 5, status: 'published',
+        description: p.description, selling_points: (p.selling_points || '') + marker,
+        unit: p.unit, weight: p.weight,
+        price_cents: p.price_cents, cost_cents: p.cost_cents, safety_stock: 5, status: p.status,
         cover_url: p.cover_url, currency: 'USD',
       };
       if (idCol && idCol.type.includes('TEXT')) row.id = 'prd-' + p.sku;
       const keys = Object.keys(row).filter(k => pn.includes(k));
       const cur = await env.DB.prepare(`SELECT id,selling_points FROM products WHERE sku=?`).bind(p.sku).first<any>();
-      if (cur && LEGACY[p.sku] && String(cur.selling_points || '') === LEGACY[p.sku]) {
-        const upd = keys.filter(k => k !== 'id');
-        try {
-          await env.DB.prepare(`UPDATE products SET ${upd.map(k => `${k}=?`).join(',')} WHERE id=?`)
-            .bind(...upd.map(k => row[k]), cur.id).run();
-        } catch (e) { console.log('[catalog-seed] legacy migrate skipped:', p.sku); }
+      if (cur) {
+        // REV 相同 = CSV 该行没变，保留中台可能做过的手工修改；不同则按新数据覆盖。
+        const unchanged = String(cur.selling_points || '').includes(marker);
+        if (!unchanged) {
+          const upd = keys.filter(k => k !== 'id');
+          try {
+            await env.DB.prepare(`UPDATE products SET ${upd.map(k => `${k}=?`).join(',')} WHERE id=?`)
+              .bind(...upd.map(k => row[k]), cur.id).run();
+            console.log('[catalog-sync] updated', p.sku, p.rev);
+          } catch (e) { console.log('[catalog-sync] update failed:', p.sku); }
+        }
+      } else {
+        await env.DB.prepare(`INSERT OR IGNORE INTO products (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`)
+          .bind(...keys.map(k => row[k])).run();
       }
-      await env.DB.prepare(`INSERT OR IGNORE INTO products (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`)
-        .bind(...keys.map(k => row[k])).run();
       const pr = await env.DB.prepare(`SELECT id FROM products WHERE sku=?`).bind(p.sku).first<any>();
       if (pr) {
         try {
           await env.DB.prepare(`INSERT OR IGNORE INTO inventory (product_id,on_hand,reserved) VALUES (?,?,0)`).bind(pr.id, p.on_hand).run();
         } catch { /* 不同版本 inventory 列定义，库存由中台调整接口维护 */ }
+        // 实拍图集：表不存在时静默跳过，商城仍用 cover_url 显示主图。
+        try {
+          for (let i = 0; i < p.gallery.length; i++) {
+            await env.DB.prepare(`INSERT OR IGNORE INTO product_images (product_id,image_url,is_cover,sort_order) VALUES (?,?,?,?)`)
+              .bind(pr.id, p.gallery[i], i === 0 ? 1 : 0, i).run();
+          }
+        } catch { /* schema 无 product_images 表时忽略 */ }
       }
     }
     try {
@@ -578,7 +573,7 @@ export default {
       return new Response(obj.body, {headers});
     }
 
-    if (url.pathname === '/api/health') return json({ ok: true, service: 'xyong-commerce-api', version: '3.2.0', catalog: 'four-categories', data_source: 'product-catalog.csv' }, 200, origin);
+    if (url.pathname === '/api/health') return json({ ok: true, service: 'xyong-commerce-api', version: '3.3.0', catalog: 'four-categories', data_source: 'product-catalog.csv' }, 200, origin);
 
     // ================= 手机端实地采集页 =================
     if (url.pathname === '/field' || url.pathname === '/field/') {
@@ -664,7 +659,21 @@ export default {
           WHERE p.status = 'published' AND c.active = 1
           ORDER BY p.category_id, p.id`
       ).all();
-      return json({ products: results, currency: 'USD' }, 200, origin);
+      // 由 CSV 生成的目录补充中英名称/描述、实拍图集、数据状态（D1 只存中文主档）。
+      const bySku: Record<string, any> = {};
+      for (const p of SEED_PRODUCTS) bySku[p.sku] = p;
+      const enriched = (results || []).map((r: any) => {
+        const p = bySku[String(r.sku)];
+        return p ? {
+          ...r,
+          name_en: p.name_en || r.name_en,
+          description_en: p.description_en || r.description_en,
+          origin_en: p.origin_en,
+          gallery: p.gallery,
+          data_status: p.data_status,
+        } : r;
+      });
+      return json({ products: enriched, currency: 'USD', data_source: 'product-catalog.csv' }, 200, origin);
     }
 
     // ---------- 服务端购物车（cart_items 表） ----------
@@ -1441,7 +1450,7 @@ export default {
         ).all<{name: string}>();
         const r2Result = await env.ASSETS.list({ limit: 1 });
         return json({
-          ok: true, version: '3.2.0', mode: 'read_only', checked_at: new Date().toISOString(),
+          ok: true, version: '3.3.0', mode: 'read_only', checked_at: new Date().toISOString(),
           d1: { connected: true, database: 'xyong-db', table_count: tableResult.results.length, tables: tableResult.results.map(row => row.name) },
           r2: { connected: true, bucket: 'xyong-media', has_objects: r2Result.objects.length > 0, listing_truncated: r2Result.truncated }
         }, 200, origin);

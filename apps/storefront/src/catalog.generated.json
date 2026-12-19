@@ -1,0 +1,48 @@
+{
+  "COF-NUJ-001": {
+    "name": "Yunnan Specialty Coffee · Typica Washed",
+    "origin": "Yunman Estate, Lushui, Nujiang, Yunnan",
+    "altitude": "1,500 m",
+    "description": "Typica varietal, washed process, light roast, cupping score 89, moisture 11.5%, screen 18, defect rate 3%, 30kg jute bag. Notes of nut, longan, honey and lemon. Shelf life 2 years green / 1 year roasted. Organic conversion certificate 375OP2501270.",
+    "spec": "30kg / 麻袋",
+    "gallery": [
+      "https://xyong.ccwu.cc/assets/product-coffee.jpg",
+      "https://xyong.ccwu.cc/assets/region-coffee.webp"
+    ]
+  },
+  "TRU-001-100g": {
+    "name": "Yunnan Black Truffle",
+    "origin": "Yunnan (Shangri-La highland origin story) - exact sourcing origin to confirm",
+    "altitude": "",
+    "description": "A rare delicacy from the forest. Wild Harvest, Premium Quality, Traceable Origin, Culinary Inspiration. Seasonal harvest with cold-chain delivery; grade, harvest season, specification and lab report pending supplier.",
+    "spec": "100g / 份",
+    "gallery": [
+      "https://xyong.ccwu.cc/assets/product-truffle.jpg",
+      "https://xyong.ccwu.cc/assets/product-truffle2.jpg",
+      "https://xyong.ccwu.cc/assets/product-truffle4.jpg",
+      "https://xyong.ccwu.cc/assets/region-truffle.webp"
+    ]
+  },
+  "TEA-LC-001": {
+    "name": "Yunnan Ancient Tree Tea",
+    "origin": "",
+    "altitude": "",
+    "description": "Pure Flavor. Ancient Roots. Origin, grade and specification sourcing data to be supplied; real photos available, lab report pending.",
+    "spec": "份",
+    "gallery": [
+      "https://xyong.ccwu.cc/assets/product-tea.jpg",
+      "https://xyong.ccwu.cc/assets/region-tea.webp"
+    ]
+  },
+  "SKU-1793888955283": {
+    "name": "Yunnan Botanical Essential Oil",
+    "origin": "",
+    "altitude": "",
+    "description": "Botanical source, extraction method, composition and specification to be supplied; real photos available, MSDS / GC-MS report pending.",
+    "spec": "份",
+    "gallery": [
+      "https://xyong.ccwu.cc/assets/product-oil.jpg",
+      "https://xyong.ccwu.cc/assets/region-oil.webp"
+    ]
+  }
+}
