@@ -14,6 +14,7 @@ const usd = (value: any) => {
 const TABS = [
   ['overview', '概览'],
   ['catalog', '商品'],
+  ['procurement', '采购入库'],
   ['orders', '订单 / 发货'],
   ['payments', '支付'],
   ['customers', '客户'],
@@ -39,6 +40,7 @@ function App() {
   const [dashboard, setDashboard] = useState<Any | null>(null);
   const [growth, setGrowth] = useState<Any | null>(null);
   const [products, setProducts] = useState<Any[]>([]);
+  const [procurement, setProcurement] = useState<Any | null>(null);
   const [categories, setCategories] = useState<Any[]>([]);
   const [orders, setOrders] = useState<Any[]>([]);
   const [payments, setPayments] = useState<Any[]>([]);
@@ -88,6 +90,7 @@ function App() {
         fetch(`${API}/api/ops/dashboard`, { headers: headers() }),
         fetch(`${API}/api/ops/growth/overview`, { headers: headers() }),
         fetch(`${API}/api/ops/products`, { headers: headers() }),
+        fetch(`${API}/api/ops/procurement`, { headers: headers() }),
         fetch(`${API}/api/ops/orders`, { headers: headers() }),
         fetch(`${API}/api/ops/payments`, { headers: headers() }),
         fetch(`${API}/api/ops/customers`, { headers: headers() }),
@@ -97,15 +100,16 @@ function App() {
         fetch(`${API}/api/ops/token`, { headers: headers() }),
         fetch(`${API}/api/ops/smtp`, { headers: headers() }),
       ]);
-      const [a, b, c, d, e, f, g, h, i, k, s] = await Promise.all(res.map((r) => r.json()));
+      const [a, b, c, pr, d, e, f, g, h, i, k, s] = await Promise.all(res.map((r) => r.json()));
       if (!res[0].ok) throw new Error(a.error || '加载失败');
       setDashboard(a); setGrowth(b);
       setProducts(c.products || []); setCategories(c.categories || []);
+      setProcurement(res[3].ok ? pr : null);
       setOrders(d.orders || []); setPayments(e.payments || []);
       setCustomers(f.customers || []); setLeads(g.leads || []);
       setCoupons(h.coupons || []); setMail(i);
-      setTokenInfo(res[9].ok ? k : null);
-      if (res[10].ok) {
+      setTokenInfo(res[10].ok ? k : null);
+      if (res[11].ok) {
         setSmtpInfo(s);
         setSmtpForm((prev) => ({ ...prev, user: prev.user || s.user || '', host: s.host || 'smtp.zoho.com', port: String(s.port || 465) }));
       }
@@ -470,6 +474,70 @@ function App() {
             </table>
           </div>
         </section>
+      )}
+
+      {tab === 'procurement' && (
+        <>
+          <section className="cards">
+            <div><span>采购单 / PURCHASE ORDERS</span><strong>{procurement?.proof?.purchase_orders ?? '—'}</strong></div>
+            <div><span>入库事件 / RECEIPTS</span><strong>{procurement?.proof?.receipt_events ?? '—'}</strong></div>
+            <div><span>在库数量 / UNITS</span><strong>{procurement?.proof?.inventory_units ?? '—'}</strong></div>
+            <div><span>实拍照片 / PHOTOS</span><strong>{procurement?.proof?.catalog_photos ?? '—'}</strong></div>
+          </section>
+          <section className="panel">
+            <div className="panel-head"><h2>采购入库台账</h2><span className="muted">字段与「云南特色产品 · 采购工作台」一致 · 数据源 db/procurement.csv</span></div>
+            <p className="muted">古树茶与精油的产地、供应商、单价等待补字段保持空白不编造；照片与入库数量为真实站点素材，已写入后端 D1。</p>
+            <div className="tablewrap">
+              <table className="ops">
+                <thead><tr><th>采购单号</th><th>SKU / 产品</th><th>产地</th><th>规格要点</th><th>采购状态</th><th>供应商</th><th>入库数量</th><th>批次 / 日期</th><th>数据状态</th></tr></thead>
+                <tbody>
+                  {(procurement?.purchase_orders || []).map((row: Any) => {
+                    let d: Any = {};
+                    try { d = JSON.parse(String(row.notes || '').split('|REV=')[0]); } catch { /* ignore */ }
+                    return (
+                      <tr key={row.po_number}>
+                        <td><b>{row.po_number}</b><small className="block">{row.lot_no}</small></td>
+                        <td>{row.sku}<small className="block">{d.product_name || row.product_name || '—'}</small></td>
+                        <td className="muted">{d.origin || row.origin || '待补'}</td>
+                        <td className="muted">{d.spec || row.spec || '待补'}</td>
+                        <td>{d.procurement_status || row.procurement_status || row.status || '—'}</td>
+                        <td className="muted">{d.supplier || row.supplier || '待补'}</td>
+                        <td className="num">{row.quantity} {row.unit}</td>
+                        <td className="muted">{d.received_date || row.received_date || '—'}</td>
+                        <td><span className="pill">{d.data_status || row.data_status || '—'}</span></td>
+                      </tr>
+                    );
+                  })}
+                  {!(procurement?.purchase_orders || []).length && <tr><td colSpan={9} className="empty">暂无采购单</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section className="panel">
+            <div className="panel-head"><h2>入库事件与库存存在数据</h2><span className="muted">purchase_receipt 按采购单号幂等</span></div>
+            <div className="tablewrap">
+              <table className="ops">
+                <thead><tr><th>入库事件</th><th>数量</th><th>关联</th><th>说明</th></tr></thead>
+                <tbody>
+                  {(procurement?.receipts || []).map((row: Any) => (
+                    <tr key={row.id}><td>{row.event_type}</td><td className="num">{row.quantity}</td><td>{row.reference_id || row.reference_type || '—'}</td><td className="muted">{row.note}</td></tr>
+                  ))}
+                  {!(procurement?.receipts || []).length && <tr><td colSpan={4} className="empty">暂无入库事件</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <div className="tablewrap" style={{ marginTop: 12 }}>
+              <table className="ops">
+                <thead><tr><th>SKU</th><th>商品</th><th>在库 on_hand</th><th>预留</th><th>可售</th></tr></thead>
+                <tbody>
+                  {(procurement?.inventory || []).map((row: Any) => (
+                    <tr key={row.product_id}><td>{row.sku}</td><td>{row.name}</td><td className="num">{row.on_hand}</td><td className="num">{row.reserved}</td><td className="num">{row.available_qty}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
       )}
 
       {tab === 'orders' && (

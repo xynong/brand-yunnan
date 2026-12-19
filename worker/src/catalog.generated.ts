@@ -105,8 +105,8 @@ export const SEED_PRODUCTS: CatalogProduct[] = [
       "https://xyong.ccwu.cc/assets/product-tea.jpg",
       "https://xyong.ccwu.cc/assets/region-tea.webp"
     ],
-    "data_status": "placeholder",
-    "rev": "9a5dc3085a"
+    "data_status": "placeholder_sourcing",
+    "rev": "0f9f12a5d2"
   },
   {
     "sku": "SKU-1793888955283",
@@ -130,7 +130,7 @@ export const SEED_PRODUCTS: CatalogProduct[] = [
       "https://xyong.ccwu.cc/assets/product-oil.jpg",
       "https://xyong.ccwu.cc/assets/region-oil.webp"
     ],
-    "data_status": "placeholder",
-    "rev": "9ea5018fee"
+    "data_status": "placeholder_sourcing",
+    "rev": "962807c78c"
   }
 ];
