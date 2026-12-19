@@ -1,4 +1,4 @@
-# 四品上架与运营履约手册（v3.5.0 · 目录 + 采购双 CSV 数据驱动）
+# 四品上架与运营履约手册（v4.2.0 · 目录 / 采购 / 资料库三通道数据驱动）
 
 > 目标：只卖四大产品线 — 云南精品咖啡、云南古树茶、云南黑松露、云南植物精油。
 > 文山三七、野生天麻已下线；商城品类、后端分类与中台下拉统一为四品。
@@ -41,6 +41,32 @@ git add -A && git commit -m "data: 更新产品真实数据" && git push origin 
 **另有两条即时通道**（不需要重新构建网站）：
 - 中台「商品」页直接改价/库存/描述/上下架，保存即时生效；新增 SKU 的英文文案可用 CSV 的 `name_en`/`description_en` 列补齐。
 - 有访问码时 `python scripts/sync-catalog.py`（需 `~/.xyong_admin` 或 `XYONG_ADMIN_TOKEN`），按 SKU 调 `POST /api/ops/products` 即时同步。
+
+## 〇之三、资料库驱动：唯一运营资料源为 WorkBuddy「我的资料」
+
+资料库是运营中枢，不是参考附件：87 节点、8 大业务模块、21 篇文档（12,094 字）、7 个 Agent 角色与 Prompt、
+5 份 SOP、7 份模板台账、20 个 drive 素材节点、两张数据表（产品采购数据 4 条、合规文件 8 条）。
+
+**通道**：`.workbuddy/fetch_space.py`（list-nodes + doc.read-document + db_query 只读快照）
+→ `scripts/sync-space.py --check / --generate` → `worker/src/space.generated.ts`、
+`apps/storefront/homepage/space.generated.json`、`shared/space.generated.json` → push → Git 集成部署
+→ `/api/store/space`（公开）、`/api/ops/space`（权限网关）、品类页 `space-sync.js`、中台「资料库 / 运营配置」。
+
+**落地**：`/api/store/products` 富化 `sourcing` / `compliance` / `space_assets`；四品类页新增
+「产地 · 规格 · 认证（来自我的资料库）」区块；中台可查看全部模块、文档、Agent 角色、SOP 与模板并链接回原文。
+咖啡产地、规格、认证等真实值来自资料库；其余三品资料库本身待补，接口保持空值，不编造。
+
+**更新动作**（资料库改资料后，免费、零凭据、不动 Pages 项目配置）：
+
+```bash
+python .workbuddy/fetch_space.py              # 重新拉取整棵树与文档正文
+python scripts/sync-space.py --check
+python scripts/sync-space.py --generate
+python scripts/sync-catalog.py --check       # 目录顺序仍须为 coffee → tea → truffle → essential-oil
+# 提交推送，页面 / 中台 / 后端随 Git 集成自动更新
+```
+
+`space.generated.*` 均为自动生成，勿手改；`scripts/sync-space.py --check` 会比对生成物与资料库快照是否一致。
 
 ## 〇之二、采购明细驱动：唯一数据源 `db/procurement.csv`
 

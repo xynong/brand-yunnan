@@ -380,3 +380,73 @@ WebFetch 在本轮仍拿到与本机 `Invoke-WebRequest` 不同的缓存版本�
   四品真实售价/成本/库存数值；合规文件 8 条扫描件；测试订单已清，无需再处理。
 - 中台访问码（`ADMIN_TOKEN`）仍需用户在「密钥」页确认；本轮清理与入库均走零凭据的部署自举通道。
 
+---
+
+## 十三、运营平台打通（v4.0.0 / v4.1.0）
+
+| 能力 | 实现 | 实测 |
+| --- | --- | --- |
+| 权限网关 | `opsGate()`：owner / agent / viewer 三级、GET 与写操作权限矩阵、`access_keys` / `audit_log` / `agent_runs` 自举、一次性引导接口 | 无码 401 / owner、agent、viewer 分级通过 |
+| 真实分析 | `/api/ops/analytics` 基于 D1 聚合 GMV、客单价、支付成功率、履约时效、品类销售、获客、库存周转、复购 | `real_data=true`，窗口 30 天，无占位数据 |
+| Agent 审查执行 | Cron 生成待审任务 → owner 审批 → `/api/ops/agent/execute` 白名单真实执行 → `agent_runs` + 审计 | 审批与执行闭环实测通过 |
+| 物流与客户支持 | `/api/shipping/quote`、结账按国家计运费、`/api/orders/track`、`/api/support/tickets`、中台发货台账与轨迹 | 下单 → 支付 → 发货 → 轨迹 → 工单全链路实测通过 |
+| 运营控制台 | `ops-console.html` / `track.html` / `support.html` 随 Git 集成部署，不动 Pages 项目配置 | 正式域名 200 |
+| 照片 → 页面自动更新 | `POST /api/ops/photos/upload` → R2 + D1 → `GET /api/photos/manifest` → `photo-sync.js` 与商城图集 | 上传真实站点照片后清单与图集即时变化 |
+| 严格四品顺序 | `CATEGORY_ORDER = coffee → tea → truffle → essential-oil`；CSV、generated、API、页面一致 | `/api/store/products` 与 manifest 顺序一致 |
+
+## 十四、资料库作为真实数据源上线（v4.2.0，commit `344cc6b`）
+
+### 14-A. 问题与原因（用户质疑「根本没有用资料库中我的资料」）
+
+核对结论：**质疑成立**。资料库「我的资料」共 87 个节点（45 文件夹 / 21 文档 / 20 个 drive 素材 / 1 个 web 页），
+其中 8 大业务模块、7 个 Agent 角色与 Prompt、5 份 SOP、7 份模板台账、两张数据表（产品采购数据 4 条、合规文件 8 条）。
+此前只通过 `db_query.py` 读取了那**两张表的 12 条记录**，用于字段字典和 `db/product-catalog.csv` 骨架；
+网站正文、运营配置、Agent 角色、SOP 均由我重写或占位，没有进入线上系统。
+
+原因（不是资料库不可用，是接入方式没做）：
+
+1. **把资料库窄化成两张表**：只调了 `space.database` 类只读接口，没有用 `space.workspace.list-nodes` +
+   `doc.read-document` 遍历 21 篇文档正文，也没有解析 20 个 drive 素材节点。
+2. **部署架构断层**：Cloudflare Pages / Workers 在构建时固化内容，运行时无法直接读取 WorkBuddy 资料库；
+   当时没有建立「资料库 → 生成文件 → Git 集成 → 部署」的同步通道，于是内容一旦写进静态页/CSV 就与资料库脱钩。
+3. **优先级判断偏差**：连续几轮要求集中在「跑通程序、打通功能、全部免费、别动 Pages 项目、严格顺序」，
+   我把资源放在部署链路、权限、支付物流与验收上，把资料库资料当成「待用户补的数据」而非现成的一体化运营中枢。
+
+### 14-B. 已解决：资料库 → 生成 → 后端 / 页面 / 中台
+
+| 资料库内容 | 落地位置 |
+| --- | --- |
+| 87 节点树、8 大模块、20 个 drive 素材节点 | `worker/src/space.generated.ts`、`shared/space.generated.json`、中台「资料库 / 运营配置」 |
+| 21 篇文档正文（12,094 字） | 同上；7 Agent 角色、5 SOP、7 模板台账原文入库，`/api/store/space` 可读 |
+| 产品采购数据 4 条（产地/规格/认证/备注/采购状态） | 四品 `sourcing` 字段；`/api/store/products` 与品类页 `space-sync.js` |
+| 合规文件 8 条 | 四品 `compliance` 清单，品类页与商品接口 |
+| 实拍照片 / 广告设计节点 | `space_assets.photos` / `advertising`（节点 ID + 资料库链接） |
+| `brand-yunnan-main.zip` 代码包内的站点实拍图 | 线上 10 张产品照片（`/assets/*`），由 `/api/photos/manifest` 与 `photo-sync.js` 自动更新 |
+
+通道：`.workbuddy/fetch_space.py`（资料库只读快照）→ `scripts/sync-space.py --generate`
+→ `worker/src/space.generated.ts` + `apps/storefront/homepage/space.generated.json`
+→ push → Cloudflare Git 集成 → `/api/store/space`（公开）、`/api/ops/space`（权限网关）、
+品类页 `space-sync.js`、中台「资料库 / 运营配置」视图。与既有 CSV / 照片通道同构，可复跑。
+
+### 14-C. 正式域名验收（cache-buster `v=42final`）
+
+| # | 项 | 实测 | 判定 |
+| --- | --- | --- | --- |
+| 1 | CI / 部署 | `344cc6b` 的 8 个 check-runs 全部 success | ✅ |
+| 2 | `/api/health` | `version=4.2.0`，`space_source={connected:true,rev:b715077ee932,docs:21,agents:7,sops:5,modules:8,products:4}` | ✅ |
+| 3 | `/api/store/space` | 87 节点 / 21 文档 / 7 Agent / 5 SOP / 8 模块 / 7 模板 / 12,094 字；四品顺序严格 | ✅ |
+| 4 | 真实采集数据 | 咖啡产地「云南省怒江州泸水市云蔓庄园，海拔1500m」、规格、认证 `375OP2501270` 均来自资料库；其余三品空值保持为空，未编造 | ✅ |
+| 5 | 商品接口 | `/api/store/products` 富化 `sourcing` / `compliance` / `space_assets`；`space_data_source` 指向资料库 | ✅ |
+| 6 | 页面通道 | `/coffee`、`/tea`、`/truffle`、`/oil`、`/space-sync.js`、`/space.generated.json`、`/ops-console`、`/shop/` 全 200 | ✅ |
+| 7 | 中台鉴权 | `/api/ops/space` 无码 401、viewer 200；中台含「资料库 / 运营配置」视图 | ✅ |
+| 8 | 照片通道 | 10 张真实产品照片、TEST-only 上传已清除、`page_auto_update=true` | ✅ |
+| 9 | 客户链路 | `/api/shipping/quote` 200（DHL Express / FedEx），商城与下单入口正常 | ✅ |
+
+### 14-D. 复跑方法与剩余缺口
+
+- 复跑：资料库改动后执行 `.workbuddy/fetch_space.py` → `scripts/sync-space.py --check` → `--generate` → push；
+  页面、后端、中台随 Git 集成自动更新，无需访问码、无需改页面代码、全部免费、不动 Pages 项目配置。
+- 剩余真实缺口（资料库本身待补，不编造）：古树茶、黑松露、植物精油的产地/规格/供应商/单价/认证；
+  精油在资料库无实拍照片节点；20 个 drive 素材目前接入的是节点元数据与链接，
+  原图文件需经 `/api/ops/photos/upload` 上传才会进入线上图集（`photo-sync.js` 通道已跑通）。
+
