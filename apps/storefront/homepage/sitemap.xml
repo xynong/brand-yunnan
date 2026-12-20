@@ -10,4 +10,5 @@
   <url><loc>https://xyong.ccwu.cc/ops</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
   <url><loc>https://xyong.ccwu.cc/track</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
   <url><loc>https://xyong.ccwu.cc/support</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://xyong.ccwu.cc/operations</loc><changefreq>daily</changefreq><priority>0.5</priority></url>
 </urlset>

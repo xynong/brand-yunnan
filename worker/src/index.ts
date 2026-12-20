@@ -1260,6 +1260,30 @@ export default {
         databases: SPACE_SOURCE.databases,
         channel: '资料库 → scripts/sync-space.py → space.generated.ts → /api/store/space → 品类页 / 中台' }, 200, origin);
     }
+    // 公开只读运营看板数据源：全部取自真实业务表，不暴露客户 PII、成本与访问码。
+    if (url.pathname === '/api/store/operations' && request.method === 'GET') {
+      const a: any = await analyticsData(env, Number(url.searchParams.get('days') || 30));
+      const recent = await env.DB.prepare(
+        `SELECT order_no, status, payment_status, ROUND(total_cents/100.0,2) AS total_usd, created_at FROM orders ORDER BY created_at DESC LIMIT 8`
+      ).all<any>().catch(() => ({ results: [] as any[] }));
+      return json({
+        ok: true, real_data: true, currency: 'USD', generated_at: a.generated_at,
+        category_order: CATEGORY_ORDER, overview: a.overview,
+        orders_by_status: a.orders_by_status, shipments_by_status: a.shipments_by_status,
+        category_sales: (a.category_sales as any[]).map((x: any) => ({
+          category: x.category, sku: x.sku, name: x.name, units: x.units, revenue_usd: x.revenue_usd })),
+        inventory: (a.inventory as any[]).map((x: any) => ({
+          sku: x.sku, name: x.name, category: x.category, on_hand: x.on_hand,
+          reserved: x.reserved, available_qty: x.available_qty })),
+        low_stock: a.low_stock, daily_revenue: a.daily_revenue,
+        recent_orders: (recent.results || []).map((r: any) => ({
+          order_no: r.order_no, status: r.status, payment_status: r.payment_status,
+          total_usd: r.total_usd, created_at: r.created_at })),
+        procurement: a.procurement, support: a.support, agent: a.agent,
+        space: { source: SPACE_SOURCE.source, space_url: SPACE_SOURCE.space_url, stats: SPACE_SOURCE.stats },
+        channel: 'D1 真实业务表 → /api/store/operations → 运营看板页',
+      }, 200, origin);
+    }
     // 中台同源资料库视图（走统一权限网关，viewer 可读）
     if (url.pathname === '/api/ops/space' && request.method === 'GET') {
       const acc = await resolveAccess(request, env);
