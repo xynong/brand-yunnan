@@ -32,7 +32,8 @@
 | GitHub 仓库为 **public**，而 `BOOTSTRAP_SECRET` 硬编码在 Worker 源码 | 引导接口虽已消费（410），仍删除硬编码常量并把 `/api/ops/access/bootstrap` 改为永久 410，不再接受任何 key |
 | `/api/field/ping` 前端把 token 放 body，服务端只认 `Authorization`，实地采集页永远登不进 | 后端兼容 body token + 前端改用 `Authorization` 头；提示文案改为「登录密码 / 访问码」 |
 | `access_keys` 3 把密钥（owner / agent / viewer）均有效，无过期 | 属设计内；owner 可在「权限与审计」停用或新增，所有写操作记 `audit_log` |
-| `admin_users` 表存在但 Worker 未使用 | 不构成登录入口，审计接口只返回行数与列名 |
+| `settings` 中还有 `smtp_pass` 等非登录类凭据键；`admin_users` 表存在但 Worker 未使用 | 审计接口把凭据键单列（不返回值），`admin_users` 只返回行数与列名；均不构成登录入口 |
+| Worker 部署密钥 `env.ADMIN_TOKEN` 仍配置，且旧逻辑在 D1 值缺失时回退到它，构成隐藏后门 | `resolveAccess()` 只认 D1 `settings.admin_token`，部署密钥彻底停用；审计接口标注 `worker_secret_used_for_login: false` |
 | R2 `xyong-media` 无 r2.dev 公开直链，媒体经 Worker `/media/*` 代理 | 无访问码泄露；照片清单走站内静态资源 |
 | 公开页面 `console.html` 与文档仍写「Cloudflare Access + ADMIN_TOKEN 双保护」「36 张表」 | 改为登录密码 + 分级访问码 + `opsGate`，并修正为 42 张表 |
 | 残留文件 `worker/src/（11.7）.ts` 含另一套 `OPS_TOKEN`/`ADMIN_TOKEN` 鉴权 | 删除（不参与构建，避免误导） |

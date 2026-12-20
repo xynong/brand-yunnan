@@ -357,7 +357,8 @@ async function resolveAccess(request: Request, env: Env): Promise<Access | null>
     const row = await env.DB.prepare(`SELECT value FROM settings WHERE key='admin_token' LIMIT 1`).first<any>();
     if (row?.value) legacy = String(row.value);
   } catch { /* settings 不可用 */ }
-  if (!legacy) legacy = env.ADMIN_TOKEN || '';
+  // v4.5.0：只认 D1 settings.admin_token，不再回退 env.ADMIN_TOKEN 部署密钥。
+  // 该 Secret 曾构成所有者不知情的隐藏后门（一旦 D1 值被删就重新生效），现彻底停用。
   if (legacy && bearer === legacy) return { role: 'owner', name: '管理员密码', keyId: 'legacy' };
   return null;
 }
@@ -2209,11 +2210,12 @@ export default {
       } catch { out.access_keys = 'unavailable'; }
       try {
         const { results } = await env.DB.prepare(`SELECT key,description FROM settings ORDER BY key`).all<any>();
-        out.settings_keys = (results || []).map((s: any) => ({ key: s.key, description: s.description, credential: /token|secret|key|password|bootstrap/i.test(String(s.key)) }));
+        out.settings_keys = (results || []).map((s: any) => ({ key: s.key, description: s.description, credential: (/token|secret|password|smtp_pass|_key$/i.test(String(s.key)) && !/consumed/i.test(String(s.key))) }));
       } catch { out.settings_keys = []; }
       out.login_password = {
         source: (await getSetting(env, 'admin_token')) ? 'd1:settings.admin_token' : 'worker_secret:ADMIN_TOKEN',
-        worker_secret_present: !!env.ADMIN_TOKEN, min_length: 8, role: 'owner',
+        worker_secret_configured: !!env.ADMIN_TOKEN, worker_secret_used_for_login: false,
+        min_length: 8, role: 'owner',
         policy: '仅存 D1 settings / Worker Secret，不进仓库、不进网页源码',
       };
       try {
