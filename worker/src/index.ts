@@ -1124,7 +1124,7 @@ export default {
 
     if (url.pathname === '/api/health') {
       const pm = await photoManifest(env);
-      return json({ ok: true, service: 'xyong-commerce-api', version: '4.3.0', catalog: 'four-categories', data_source: 'product-catalog.csv',
+      return json({ ok: true, service: 'xyong-commerce-api', version: '4.4.0', catalog: 'four-categories', data_source: 'product-catalog.csv',
         category_order: CATEGORY_ORDER, photo_channel: { total_photos: pm.total_photos, uploaded_count: pm.categories.reduce((s, c) => s + c.uploaded_count, 0), page_auto_update: true },
         ...(await hygieneProof(env)), procurement: await procurementProof(env), ops_platform: await opsPlatformProof(env),
         space_source: { connected: true, space_id: SPACE_SOURCE.space_id, rev: 'b715077ee932',
@@ -2327,7 +2327,7 @@ export default {
         ).all<{name: string}>();
         const r2Result = await env.ASSETS.list({ limit: 1 });
         return json({
-          ok: true, version: '4.3.0', mode: 'read_only', checked_at: new Date().toISOString(),
+          ok: true, version: '4.4.0', mode: 'read_only', checked_at: new Date().toISOString(),
           role: (await resolveAccess(request, env))?.role,
           access: await opsPlatformProof(env),
           d1: { connected: true, database: 'xyong-db', table_count: tableResult.results.length, tables: tableResult.results.map(row => row.name) },

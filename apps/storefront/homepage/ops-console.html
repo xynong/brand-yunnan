@@ -44,17 +44,17 @@ tr:hover td{background:#fafcfb}.mono{font-family:ui-monospace,Consolas,monospace
 <body>
 <div id="login" class="login">
   <h1>XYONG 运营控制台</h1>
-  <p>前端 · 中台 · 后端一体化运营。使用分级访问码登录，写操作仅所有者可执行。</p>
-  <label>访问码（owner / agent / viewer）</label>
-  <input type="password" id="key" placeholder="XYONG-OWNER-…" autocomplete="off"/>
+  <p>前端 · 中台 · 后端一体化运营。用登录密码即可进入（owner 权限），也可粘贴分级访问码。</p>
+  <label>登录密码 / 访问码</label>
+  <input type="password" id="key" placeholder="登录密码，或 XYONG-OWNER-… 访问码" autocomplete="current-password"/>
   <div style="margin-top:18px"><button class="btn" id="doLogin" style="width:100%">登录控制台</button></div>
   <p style="margin-top:18px;font-size:12px" id="loginMsg"></p>
-  <p class="note">访问码由部署时一次性引导生成，仅保存在你的本地交付文件中。忘记可在 Cloudflare D1 的 access_keys 表查询。</p>
+  <p class="note">初始登录密码见本地交付文件《中台访问码与运营配置说明》。登录后到「权限与审计 → 登录密码」可查看或更换，无需访问 Cloudflare D1。<br/>分级访问码（owner / agent / viewer）仍有效，用于权限分级与自动化。</p>
 </div>
 
 <div id="app" class="hidden">
 <header>
-  <div class="brand">XYONG <em>运营控制台 v4.0.0</em></div>
+  <div class="brand">XYONG <em>运营控制台 v4.4.0</em></div>
   <span class="pill" id="rolePill">—</span>
   <span class="sp"></span>
   <span class="meta" id="healthMeta">连接中…</span>
@@ -112,7 +112,7 @@ async function login(){
     $('login').classList.add('hidden');$('app').classList.remove('hidden');
     $('rolePill').textContent='角色：'+ROLE+(canWrite()?'（可下达执行）':'（只读）');
     boot();
-  }catch(e){$('loginMsg').innerHTML='<span class="err">登录失败：'+esc(e.message)+'</span>'}
+  }catch(e){$('loginMsg').innerHTML='<span class="err">登录失败：'+(/Unauthorized|401/i.test(e.message)?'登录密码或访问码不正确，请重新输入':esc(e.message))+'</span>'}
 }
 $('doLogin').onclick=login;$('key').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
 $('logout').onclick=()=>{localStorage.removeItem('xyong_console_key');location.reload()};
@@ -309,13 +309,14 @@ VIEWS.access=async()=>{
   const [a,lg,d]=await Promise.all([api('/api/ops/access'),api('/api/ops/audit'),api('/api/ops/diagnostics')]);
   window.newKey=async()=>{const n=$('nk_name').value.trim(),r=$('nk_role').value;const x=await call('/api/ops/access/keys','POST',{name:n||r+' 密钥',role:r});if(x){msg('✓ 新访问码：'+x.token+'（仅显示这一次）',true);render()}};
   window.revoke=async(id)=>{if(await call('/api/ops/access/keys','POST',{id,active:false}))render()};
-  window.rotate=async()=>{const t=$('rot').value.trim();if(t.length<8){msg('✗ 至少 8 个字符');return}if(await call('/api/ops/token','POST',{new_token:t}))msg('✓ 管理密码已更新',true)};
+  window.rotate=async()=>{const t=$('rot').value.trim();if(t.length<8){msg('✗ 至少 8 个字符');return}if(await call('/api/ops/token','POST',{new_token:t}))msg('✓ 登录密码已更新，请牢记新密码',true)};
+  window.showPwd=async()=>{try{const t=await api('/api/ops/token');msg('当前登录密码：'+t.token+'（来源：'+(t.source==='database'?'D1 数据库':'部署密钥')+'）',true)}catch(e){msg('✗ '+e.message)}};
   $('view').innerHTML='<div class="grid">'+kpi('有效密钥',(a.keys||[]).filter(x=>x.active).length,'')+kpi('当前角色',a.current_role,'')+kpi('审计记录',(lg.logs||[]).length,'')+kpi('D1 表',d.d1?d.d1.table_count:'—','')+'</div>'+
    panel('权限矩阵',table(['角色','读取','写入','审批','执行','提案','管理密钥'],(a.matrix||[]).map(x=>[badge(x.role),x.read?'✓':'—',x.write?'✓':'—',x.approve?'✓':'—',x.execute?'✓':'—',x.propose?'✓':'—',x.manage_keys?'✓':'—'])))+
    '<p class="note">'+esc(a.policy)+'</p>'+
    panel('访问码',table(['名称','角色','密钥（脱敏）','状态','最后使用','操作'],(a.keys||[]).map(x=>[esc(x.name),badge(x.role),'<span class="mono">'+esc(x.masked)+'</span>',x.active?'有效':'已停用',esc(x.last_used_at||'—'),btn('停用',()=>window.revoke(x.id),'sm gray')]),'无密钥')+
     '<div class="row"><input id="nk_name" placeholder="密钥名称" style="min-width:170px"/><select id="nk_role" style="min-width:120px"><option>viewer</option><option>agent</option><option>owner</option></select>'+btn('新增密钥',()=>window.newKey(),'sm')+'</div>')+
-   panel('管理密码（兼容旧入口）','<div class="row"><input type="password" id="rot" placeholder="新管理密码（至少 8 位）" style="min-width:220px"/>'+btn('更换',()=>window.rotate(),'sm')+'</div><p class="note">旧管理密码等同于 owner；分级密钥优先。</p>')+
+   panel('登录密码（owner 自助管理，无需 Cloudflare D1）','<div class="row"><input type="password" id="rot" placeholder="新登录密码（至少 8 位）" style="min-width:220px"/>'+btn('更换',()=>window.rotate(),'sm')+btn('查看当前密码',()=>window.showPwd(),'sm ghost')+'</div><p class="note">登录密码等同于 owner 权限，新旧两个控制台入口通用；分级访问码优先于密码。忘记密码时，用 owner 访问码登录后在「查看当前密码」找回，或直接更换。</p>')+
    panel('审计日志',table(['时间','操作者','角色','动作','路径','详情'],(lg.logs||[]).map(x=>[esc(x.created_at),esc(x.actor),badge(x.role),esc(x.action),'<span class="mono">'+esc(x.path)+'</span>',esc(x.detail||'')]),'暂无审计记录'),'最近 200 条')+
    panel('基础设施',table(['项目','值'],[['Worker 版本',d.version],['D1 数据库',d.d1&&d.d1.database],['表数量',d.d1&&d.d1.table_count],['R2 存储',d.r2&&d.r2.bucket],['引导接口',d.access&&d.access.bootstrap_consumed?'已关闭':'待消费']]));
 };

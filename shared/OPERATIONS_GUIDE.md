@@ -1,4 +1,4 @@
-# 四品上架与运营履约手册（v4.3.0 · 目录 / 采购 / 资料库三通道 + 实时运营看板）
+# 四品上架与运营履约手册（v4.4.0 · 目录 / 采购 / 资料库三通道 + 实时运营看板 + 登录密码自助管理）
 
 > 目标：只卖四大产品线 — 云南精品咖啡、云南古树茶、云南黑松露、云南植物精油。
 > 文山三七、野生天麻已下线；商城品类、后端分类与中台下拉统一为四品。
@@ -7,7 +7,21 @@
 
 `https://xyong.ccwu.cc/operations` 为公开只读运营看板，数据源 `GET /api/store/operations`（D1 真实业务表聚合，不含客户 PII / 成本 / 访问码）。
 展示 GMV、订单、客单价、支付成功率、履约时效、四品严格顺序的真实数据、品类销售、库存、最近订单（脱敏）、物流/客服/Agent/采购凭证与资料库接入凭证。
-完整运营操作入口为 `https://xyong.ccwu.cc/ops-console`（owner / agent / viewer 三级访问码）。咖啡 + 精油全流程实测见 `LAUNCH_QA.md` 第十五节。
+完整运营操作入口为 `https://xyong.ccwu.cc/ops-console`（登录密码或 owner / agent / viewer 三级访问码）。咖啡 + 精油全流程实测见 `LAUNCH_QA.md` 第十五节。
+
+## 〇之五、控制台登录与密码（v4.4.0）
+
+**问题**：v4.0.0 起控制台登录页只提示 32 位随机分级访问码，且一次性引导接口 `/api/ops/access/bootstrap` 已消费（返回 410），站点所有者手上没有可用凭据、也无法登录 Cloudflare D1 查表，因而无法登录。后端鉴权其实一直支持「管理密码」（`settings.admin_token`，owner 权限），但没有交付给使用者，也没有自助找回入口。
+
+**修复**：
+
+1. 通过 owner 访问码调用 `POST /api/ops/token` 写入登录密码（只存 D1 `settings`，不进仓库、不进网页源码）；初始密码仅保存在本地交付文件《中台访问码与运营配置说明》，不提交 GitHub。
+2. `/ops-console` 登录页改为「登录密码 / 访问码」双入口，默认用密码；401 时给出明确提示，不再要求去 Cloudflare D1 查 `access_keys`。
+3. 控制台「权限与审计 → 登录密码」提供「更换」与「查看当前密码」（owner 专属，走 `/api/ops/token`），忘记密码无需访问 D1。
+4. 新旧两个控制台入口（`xyong.ccwu.cc/ops-console` 与 `ops.xyong.ccwu.cc`）使用同一个密码，均由 `resolveAccess()` 的 legacy 路径解析为 owner；分级访问码优先级更高，owner / agent / viewer 权限矩阵不变。
+5. 更换密码、新增/停用密钥等写操作仍写入 `audit_log`，`opsGate` 分级规则不变。
+
+**登录链路**：浏览器输入密码 → `GET /api/ops/diagnostics` 带 `Authorization: Bearer <密码>` → `opsGate` → `resolveAccess()` 命中 `settings.admin_token` → `role=owner` → 前端保存到 localStorage 并加载真实运营数据。密码错误返回 401；agent / viewer 访问码仍按 `ROLE_RANK` 限制写操作。
 
 ## 〇、产品数据驱动：唯一数据源 `db/product-catalog.csv`
 
