@@ -450,3 +450,55 @@ WebFetch 在本轮仍拿到与本机 `Invoke-WebRequest` 不同的缓存版本�
   精油在资料库无实拍照片节点；20 个 drive 素材目前接入的是节点元数据与链接，
   原图文件需经 `/api/ops/photos/upload` 上传才会进入线上图集（`photo-sync.js` 通道已跑通）。
 
+## 十五、v4.3.0 咖啡 + 精油真实数据全流程跑通与运营看板（2026-12-19）
+
+### 15-A. 本轮范围与新增功能模块
+
+按「先用咖啡和精油真实数据打通功能模块，测验打通并跑通全部流程，让我看到网站运营」执行，不扩展其它方向：
+
+- 新增 `GET /api/store/operations`（公开只读）：全部取自 D1 真实业务表，只暴露订单号/金额/状态等聚合值，**不含客户姓名、邮箱、地址、成本与访问码**。
+- 新增 `/operations` 运营看板页（随 Git 集成自动部署，已加入 `postbuild.mjs` 与 `sitemap.xml`，首页导航增「运营看板」入口）：实时展示 GMV、订单、客单价、支付成功率、履约时效、四品（严格顺序）真实数据、品类销售、库存、最近订单（脱敏）、物流/客服/Agent/采购凭证、资料库接入凭证。
+- 版本 `4.3.0`；修复 `/api/store/operations` 最近订单查询引用了不存在的 `orders.payment_status` 列（该列来自 `payments` JOIN）导致静默返回空列表的真实缺口，改为 `LEFT JOIN payments` 取支付状态。
+
+### 15-B. 两品真实数据基线（不编造）
+
+| 项 | 云南精品咖啡 `COF-NUJ-001` | 云南植物精油 `SKU-1793888955283` |
+| --- | --- | --- |
+| 售价 / 成本 | 28 / 14 USD | 32 / 15 USD |
+| 在库（流程前） | 58 | 50 |
+| 资料库产地 | 云南省怒江州泸水市云蔓庄园，海拔 1500m | 空（资料库待询价，产地待补） |
+| 资料库规格 | 铁皮卡 Typica｜水洗｜浅烘｜杯测 89 分｜含水率 11.5%｜18 目｜瑕疵率 3%｜30kg 麻袋 | 空（待补） |
+| 认证 | 有机转换认证书（编号 375OP2501270） | 空（待补） |
+| 数据状态 | `real_sourcing` | `placeholder_sourcing` |
+| 真实实拍 | 2 张（product-coffee.jpg / region-coffee.webp） | 2 张（product-oil.jpg / region-oil.webp） |
+| 采购单 / 批次 | `PO-20261219-COF` / `LOT-COF-20261219` | `PO-20261219-OIL` / `LOT-OIL-20261219` |
+
+精油在资料库中无产地采集、无实拍节点，页面明确标注「资料库该品产地 / 规格 / 认证待补充，未编造数据」，其 SKU、售价、库存、照片与采购入库记录均为系统真实业务数据。
+
+### 15-C. 全流程实测（正式域名，全部 200/201）
+
+| # | 环节 | 实测结果 |
+| --- | --- | --- |
+| 1 | 运费报价 | US subtotal 88 → DHL Express / FedEx，54 USD，6–14 天；DE subtotal 96 → DHL Express，36 USD，5–12 天 |
+| 2 | 加购 | 订单 A：咖啡 ×2 + 精油 ×1；订单 B：精油 ×3，`POST /api/cart` 均 201 |
+| 3 | 结账 | `XY-20261220-WNI6`（88 + 46.5 运费 = 134.5）、`XY-20261220-2NBX`（96 + 43 = 139），均 201 |
+| 4 | 库存联动 | 咖啡 58→56、精油 50→46，按 SKU 精确扣减 |
+| 5 | 支付确认 | 两笔 `PATCH /api/ops/payments/:id` → paid，带 `BANK-*` 交易号 |
+| 6 | 发货 | `PATCH /api/ops/orders/:id` → shipped，DHL Express `DLH-8820143US` / FedEx `FDX-4471902DE` |
+| 7 | 物流轨迹 | 每单 2 条事件（in_transit、customs_clearance）201；客户查单 `timeline=3` |
+| 8 | 客户查单 | `GET /api/orders/track` 返回 status=shipped、pay=paid、承运商与运单号 |
+| 9 | 客服工单 | 2 张工单 201，中台 PATCH 回复 200，中文回复 UTF-8 正确落库与回显 |
+| 10 | 真实分析 | GMV 273.5、已确认收入 273.5、2 单、客单价 136.75、支付成功率 100%、客户 2、履约 0.01h |
+| 11 | 品类销售 | 精油 4 件 / 128 USD / 毛利 68；咖啡 2 件 / 56 USD / 毛利 28 |
+| 12 | 采购凭证 | 4 张采购单、175 入库单位、成本 3650 USD |
+| 13 | Agent 闭环 | `agent/run` 生成 2 任务 → owner 审批 `content_batch` → `agent/execute` 生成 4 条草案（不自动发布），落 `agent_runs` + 审计日志 |
+| 14 | 权限矩阵 | 无码 diagnostics 401、owner 200、agent analytics 200、agent execute 403、viewer orders 200、viewer PATCH 403、viewer access 403 |
+| 15 | 页面 / CI | `/`、`/shop/`、四品类页、`/operations`、`/ops-console`、`/track`、`/support`、sitemap、robots、两个同步脚本全 200；`6bd2ca2` 的 8 个 check-runs 全 success |
+
+### 15-D. 运营可见性与复跑
+
+- 看板：`https://xyong.ccwu.cc/operations`（公开只读，无需访问码），数据源 `https://apixyong.ccwu.cc/api/store/operations`。
+- 中台完整操作：`https://xyong.ccwu.cc/ops-console`（owner / agent / viewer 三级访问码见 `中台访问码与运营配置说明.md`）。
+- 两笔订单为真实跑通流程的业务数据（客户邮箱为 `example.org` 域，非 `qa-%@example.com`，不会被部署自举清理逻辑删除），构成当前看板的真实运营数据。
+- 未改动 Cloudflare Pages 项目配置与 `xyong-ops` 部署源，全部走免费、零凭据的 Git 集成通道。
+
