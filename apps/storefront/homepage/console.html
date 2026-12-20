@@ -47,8 +47,8 @@ footer{padding:36px 0;font-size:12px;color:var(--muted);display:flex;justify-con
   <p class='sub'>同一个 Cloudflare 账号下，两个 Pages 项目 + 一个 Worker，源码统一托管在 GitHub <code>xynong/brand-yunnan</code>。</p>
   <div class='grid3'>
     <div class='card'><span class='tag'>Sales Front</span><h3>销售前端</h3><p>双语品牌首页、四个品类页、系统页与运营指挥台，以及 Vite/React 在线商城 <code>/shop/</code>。</p><ul><li>域名：<code>xyong.ccwu.cc</code></li><li>Pages 根目录：<code>apps/storefront</code></li><li>构建：<code>npm run build</code> → <code>dist</code></li><li>postbuild 把商城入口移到 <code>/shop/</code></li></ul></div>
-    <div class='card' id='ops'><span class='tag'>Operations</span><h3>运管中台</h3><p>Vite/React 中台，商品、库存、订单、支付、客户、优惠券、评价、增长任务与实地采集审核。</p><ul><li>域名：<code>ops.xyong.ccwu.cc</code></li><li>Pages 根目录：<code>apps/ops</code></li><li>Cloudflare Access + <code>ADMIN_TOKEN</code> 双保护</li><li>令牌只存 Worker Secret / D1 settings</li></ul></div>
-    <div class='card'><span class='tag'>Backend</span><h3>后端服务</h3><p>Cloudflare Worker（TypeScript）+ D1 <code>xyong-db</code> + R2 <code>xyong-media</code> + 邮件通知 + Cron。</p><ul><li>域名：<code>apixyong.ccwu.cc</code></li><li>入口：<code>worker/src/index.ts</code></li><li>36 张业务表，迁移在 <code>worker/migrations</code></li><li>每日 <code>0 2 * * *</code> 增长 Agent 任务</li></ul></div>
+    <div class='card' id='ops'><span class='tag'>Operations</span><h3>运管中台</h3><p>Vite/React 中台，商品、库存、订单、支付、客户、优惠券、评价、增长任务与实地采集审核。</p><ul><li>域名：<code>ops.xyong.ccwu.cc</code></li><li>Pages 根目录：<code>apps/ops</code></li><li>登录密码 + owner/agent/viewer 分级访问码</li><li>凭据只存 D1 settings / access_keys 或 Worker Secret</li></ul></div>
+    <div class='card'><span class='tag'>Backend</span><h3>后端服务</h3><p>Cloudflare Worker（TypeScript）+ D1 <code>xyong-db</code> + R2 <code>xyong-media</code> + 邮件通知 + Cron。</p><ul><li>域名：<code>apixyong.ccwu.cc</code></li><li>入口：<code>worker/src/index.ts</code></li><li>42 张业务表，迁移在 <code>worker/migrations</code></li><li>每日 <code>0 2 * * *</code> 增长 Agent 任务</li></ul></div>
   </div>
   <div class='flow'><span>GitHub <code>main</code></span><b>→</b><span>Cloudflare Pages 自动构建</span><b>→</b><span><code>xyong.ccwu.cc</code> / <code>ops.xyong.ccwu.cc</code></span><b>＋</b><span>Cloudflare Workers Builds</span><b>→</b><span><code>apixyong.ccwu.cc</code></span></div>
 </section>
@@ -68,7 +68,7 @@ footer{padding:36px 0;font-size:12px;color:var(--muted);display:flex;justify-con
 
 <section id='api'>
   <div class='kicker'>03 · API Contract</div><h2>接口契约</h2>
-  <p class='sub'>Base URL 统一为 <code>https://apixyong.ccwu.cc</code>；CORS 仅放行商城与中台两个来源。管理接口需 <code>ADMIN_TOKEN</code>。</p>
+  <p class='sub'>Base URL 统一为 <code>https://apixyong.ccwu.cc</code>；CORS 仅放行商城与中台两个来源。管理接口需登录密码或分级访问码，由 <code>opsGate</code> 统一鉴权。</p>
   <table><thead><tr><th>方法</th><th>路径</th><th>用途</th></tr></thead><tbody>
     <tr><td class='method'>GET</td><td><code>/api/health</code></td><td>健康检查，返回 <code>ok</code> 与版本</td></tr>
     <tr><td class='method'>GET</td><td><code>/api/store/products</code></td><td>商城公开商品列表（含库存与价格）</td></tr>
@@ -91,7 +91,7 @@ footer{padding:36px 0;font-size:12px;color:var(--muted);display:flex;justify-con
     <div class='card'><h3>Pages（两个项目）</h3><p>根目录分别为 <code>apps/storefront</code> 与 <code>apps/ops</code>，构建命令 <code>npm run build</code>，输出 <code>dist</code>，环境变量 <code>VITE_API_BASE_URL=https://apixyong.ccwu.cc</code>。自定义域名分别为 <code>xyong.ccwu.cc</code> 与 <code>ops.xyong.ccwu.cc</code>。</p></div>
     <div class='card'><h3>Worker（Git 集成）</h3><p>服务 <code>xyong-commerce-api</code> 由 Cloudflare Workers Builds 随 <code>main</code> 自动构建发布到 <code>apixyong.ccwu.cc</code>。工作流 <code>.github/workflows/deploy-cloudflare.yml</code> 只做两个前端的构建校验与 API 冒烟测试，不执行部署、不需要任何 Token。</p></div>
   </div>
-  <p class='sub' style='margin-top:20px'>安全边界：<code>ADMIN_TOKEN</code> 只存 Worker Secret 或 D1 <code>settings</code>，绝不进入 <code>VITE_*</code> 变量或前端包；中台再加一层 Cloudflare Access。支付相关能力在正式收款前需接入支付服务商托管会话、服务端 webhook 验签与库存联动。</p>
+  <p class='sub' style='margin-top:20px'>安全边界：登录密码只存 D1 <code>settings</code> 或 Worker Secret，分级访问码只存 D1 <code>access_keys</code>，绝不进入 <code>VITE_*</code> 变量或前端包；写操作与审批由 <code>opsGate</code> 限定 owner 并写入 <code>audit_log</code>。密码由所有者在 <code>/setup-password</code> 自行设置。支付相关能力在正式收款前需接入支付服务商托管会话、服务端 webhook 验签与库存联动。</p>
   <div class='cta'><a class='btn solid' href='https://apixyong.ccwu.cc/api/health'>检测 API 健康</a><a class='btn' href='/sitemap.xml'>站点地图</a></div>
 </section>
 </div>

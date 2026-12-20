@@ -338,7 +338,8 @@ function corsOrigin(request: Request, env: Env) {
 // 单个路由里的 authorized() 只负责「是否登录」，分级由网关完成。
 type Access = { role: 'owner' | 'agent' | 'viewer'; name: string; keyId: string };
 const ROLE_RANK: Record<string, number> = { viewer: 1, agent: 2, owner: 3 };
-const BOOTSTRAP_SECRET = 'XYBS-I7gilWb-jLHG8RtO-cpEOdHmcivdj1lJ'; // 一次性引导，消费后永久关闭
+// v4.5.0：一次性引导密钥曾硬编码在公开仓库源码中，已彻底移除；引导接口永久关闭。
+// 登录凭据由站点所有者通过 /setup-password 或控制台「权限与审计」自行设置，仅存 D1 settings / access_keys。
 
 async function resolveAccess(request: Request, env: Env): Promise<Access | null> {
   const header = request.headers.get('Authorization') || '';
@@ -1095,14 +1096,10 @@ export default {
     if (!procurementSeeded) await ensureProcurement(env);
     if (!opsPlatformSeeded) await ensureOpsPlatform(env);
 
-    // 一次性访问码引导：密钥由 Worker 运行时生成（不进仓库），消费一次后永久关闭。
-    if (url.pathname === '/api/ops/access/bootstrap' && request.method === 'GET') {
-      if ((await getSetting(env, 'access_bootstrap_consumed')) === '1') return json({ error: 'Bootstrap already consumed' }, 410, origin);
-      if (url.searchParams.get('key') !== BOOTSTRAP_SECRET) return json({ error: 'Invalid bootstrap key' }, 403, origin);
-      const { results } = await env.DB.prepare(`SELECT name,role,token,created_at FROM access_keys ORDER BY created_at`).all<any>();
-      await setSetting(env, 'access_bootstrap_consumed', '1');
-      await audit(env, { name: 'system-bootstrap', role: 'owner', keyId: 'system' }, 'BOOTSTRAP', url.pathname, 'access keys delivered once');
-      return json({ ok: true, once: true, policy: 'owner=审查下达 / agent=自动化提案 / viewer=只读', keys: results }, 200, origin);
+    // 一次性访问码引导（v4.5.0 起永久关闭）：引导密钥已从公开仓库源码移除，
+    // 任何 key 都不再返回访问码；凭据改由所有者自助设置 / 查看 / 轮换。
+    if (url.pathname === '/api/ops/access/bootstrap') {
+      return json({ error: 'Bootstrap permanently disabled', policy: '登录密码与分级访问码由 owner 在 /setup-password 或控制台自助管理' }, 410, origin);
     }
 
     // 统一权限网关（先于所有中台路由）
@@ -1124,7 +1121,7 @@ export default {
 
     if (url.pathname === '/api/health') {
       const pm = await photoManifest(env);
-      return json({ ok: true, service: 'xyong-commerce-api', version: '4.4.0', catalog: 'four-categories', data_source: 'product-catalog.csv',
+      return json({ ok: true, service: 'xyong-commerce-api', version: '4.5.0', catalog: 'four-categories', data_source: 'product-catalog.csv',
         category_order: CATEGORY_ORDER, photo_channel: { total_photos: pm.total_photos, uploaded_count: pm.categories.reduce((s, c) => s + c.uploaded_count, 0), page_auto_update: true },
         ...(await hygieneProof(env)), procurement: await procurementProof(env), ops_platform: await opsPlatformProof(env),
         space_source: { connected: true, space_id: SPACE_SOURCE.space_id, rev: 'b715077ee932',
@@ -1139,8 +1136,12 @@ export default {
     }
 
     if (url.pathname === '/api/field/ping' && request.method === 'POST') {
-      const ok = await authorized(request, env);
-      return json({ ok }, ok ? 200 : 401, origin);
+      // 兼容两种前端：旧版把 token 放在 body，新版放 Authorization 头。
+      const b: any = await request.json().catch(() => ({}));
+      const t = String(b?.token || '').trim();
+      const probe = t ? new Request(request.url, { method: 'POST', headers: { Authorization: 'Bearer ' + t } }) : request;
+      const acc = await resolveAccess(probe, env);
+      return json({ ok: !!acc, role: acc?.role || null }, acc ? 200 : 401, origin);
     }
 
     // 提交实地采集报告（手机端）
@@ -2199,6 +2200,38 @@ export default {
     }
 
     // ================= 权限管理（仅 owner） =================
+    // ================= 凭据全景审计（仅 owner，只读脱敏，v4.5.0） =================
+    if (url.pathname === '/api/ops/access/audit' && request.method === 'GET') {
+      const out: any = { ok: true, generated_at: new Date().toISOString(), version: '4.5.0', database: 'xyong-db' };
+      try {
+        const { results } = await env.DB.prepare(`SELECT id,name,role,active,created_at,last_used_at,token FROM access_keys ORDER BY created_at`).all<any>();
+        out.access_keys = (results || []).map((k: any) => ({ id: k.id, name: k.name, role: k.role, active: Number(k.active), masked: String(k.token).slice(0, 16) + '…', created_at: k.created_at, last_used_at: k.last_used_at }));
+      } catch { out.access_keys = 'unavailable'; }
+      try {
+        const { results } = await env.DB.prepare(`SELECT key,description FROM settings ORDER BY key`).all<any>();
+        out.settings_keys = (results || []).map((s: any) => ({ key: s.key, description: s.description, credential: /token|secret|key|password|bootstrap/i.test(String(s.key)) }));
+      } catch { out.settings_keys = []; }
+      out.login_password = {
+        source: (await getSetting(env, 'admin_token')) ? 'd1:settings.admin_token' : 'worker_secret:ADMIN_TOKEN',
+        worker_secret_present: !!env.ADMIN_TOKEN, min_length: 8, role: 'owner',
+        policy: '仅存 D1 settings / Worker Secret，不进仓库、不进网页源码',
+      };
+      try {
+        const { results } = await env.DB.prepare(`SELECT * FROM admin_users LIMIT 1`).all<any>();
+        const n = Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM admin_users`).first<any>())?.n || 0);
+        out.admin_users = { rows: n, columns: results && results[0] ? Object.keys(results[0]) : [], used_by_worker: false };
+      } catch { out.admin_users = { rows: 0, columns: [], used_by_worker: false }; }
+      out.bootstrap = { consumed: (await getSetting(env, 'access_bootstrap_consumed')) === '1', endpoint: 'permanently_disabled_410', hardcoded_secret_removed: true };
+      out.r2 = { bucket: 'xyong-media', public_direct_link: false, access: 'Worker /media/* 代理；照片清单为站内静态资源' };
+      out.entries = [
+        { entry: 'https://xyong.ccwu.cc/ops-console', auth: '登录密码 或 owner/agent/viewer 访问码' },
+        { entry: 'https://ops.xyong.ccwu.cc/', auth: '同一登录密码（旧中台 Direct Upload 版）' },
+        { entry: 'https://apixyong.ccwu.cc/field', auth: '同一登录密码或 owner 访问码（实地采集）' },
+        { entry: 'scripts/sync-catalog.py --push', auth: 'XYONG_ADMIN_TOKEN 环境变量或 ~/.xyong_admin' },
+        { entry: 'https://xyong.ccwu.cc/operations', auth: '公开只读，无需凭据' },
+      ];
+      return json(out, 200, origin);
+    }
     if (url.pathname === '/api/ops/access' && request.method === 'GET') {
       const acc = await resolveAccess(request, env);
       const { results } = await env.DB.prepare(`SELECT id,name,role,active,created_at,last_used_at,token FROM access_keys ORDER BY created_at`).all<any>();
@@ -2327,7 +2360,7 @@ export default {
         ).all<{name: string}>();
         const r2Result = await env.ASSETS.list({ limit: 1 });
         return json({
-          ok: true, version: '4.4.0', mode: 'read_only', checked_at: new Date().toISOString(),
+          ok: true, version: '4.5.0', mode: 'read_only', checked_at: new Date().toISOString(),
           role: (await resolveAccess(request, env))?.role,
           access: await opsPlatformProof(env),
           d1: { connected: true, database: 'xyong-db', table_count: tableResult.results.length, tables: tableResult.results.map(row => row.name) },

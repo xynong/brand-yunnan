@@ -81,8 +81,8 @@ main{padding:14px 14px 20px;max-width:560px;margin:0 auto}
   <div class="card">
     <div style="font-size:30px;margin-bottom:8px">🌿</div>
     <h3 style="color:var(--g);margin-bottom:6px">XYONG 实地采集</h3>
-    <p style="font-size:13px;color:var(--muted);margin-bottom:14px">请输入运营访问码（中台密钥）</p>
-    <input id="gateToken" type="password" placeholder="访问码">
+    <p style="font-size:13px;color:var(--muted);margin-bottom:14px">请输入登录密码或 owner 访问码</p>
+    <input id="gateToken" type="password" placeholder="登录密码 / 访问码">
     <button class="go" id="gateGo">进入采集</button>
     <p id="gateErr" style="color:var(--req);font-size:12px;margin-top:10px"></p>
   </div>
@@ -235,11 +235,11 @@ function showApp(){ $('gate').classList.add('hide'); $('app').classList.remove('
 $('gateGo').onclick = function(){
   var v = $('gateToken').value.trim();
   if(!v){ $('gateErr').textContent='请输入访问码'; return; }
-  fetch(API+'/api/field/ping',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:v})})
+  fetch(API+'/api/field/ping',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+v}})
     .then(function(r){ return r.json(); })
     .then(function(d){
       if(d.ok){ token=v; localStorage.setItem('xyong_field_token',v); showApp(); init(); }
-      else { $('gateErr').textContent='访问码不正确'; }
+      else { $('gateErr').textContent='登录密码或访问码不正确'; }
     })
     .catch(function(){ $('gateErr').textContent='网络不通，请确认手机有网'; });
 };

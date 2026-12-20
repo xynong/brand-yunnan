@@ -35,7 +35,9 @@ const STATIC_FILES = [
   // 资料库 → 页面自动更新通道（scripts/sync-space.py 生成）
   'space-sync.js', 'space.generated.json',
   // 公开只读运营看板（真实业务数据，随 Git 集成自动部署）
-  'operations.html'
+  'operations.html',
+  // 所有者自行设置登录密码的向导（不含任何凭据，noindex）
+  'setup-password.html'
 ];
 
 if (existsSync(home)) {

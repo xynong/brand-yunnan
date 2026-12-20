@@ -1,4 +1,4 @@
-# 四品上架与运营履约手册（v4.4.0 · 目录 / 采购 / 资料库三通道 + 实时运营看板 + 登录密码自助管理）
+# 四品上架与运营履约手册（v4.5.0 · 目录 / 采购 / 资料库三通道 + 实时运营看板 + 凭据自助管理）
 
 > 目标：只卖四大产品线 — 云南精品咖啡、云南古树茶、云南黑松露、云南植物精油。
 > 文山三七、野生天麻已下线；商城品类、后端分类与中台下拉统一为四品。
@@ -22,6 +22,29 @@
 5. 更换密码、新增/停用密钥等写操作仍写入 `audit_log`，`opsGate` 分级规则不变。
 
 **登录链路**：浏览器输入密码 → `GET /api/ops/diagnostics` 带 `Authorization: Bearer <密码>` → `opsGate` → `resolveAccess()` 命中 `settings.admin_token` → `role=owner` → 前端保存到 localStorage 并加载真实运营数据。密码错误返回 401；agent / viewer 访问码仍按 `ROLE_RANK` 限制写操作。
+
+## 〇之六、凭据全景审计与自行设置密码（v4.5.0）
+
+**审计范围**：D1 `xyong-db`（42 张表，重点 `access_keys` / `settings` / `admin_users` / `audit_log`）、R2 `xyong-media`、Worker 绑定与 Secret、公开仓库 `xynong/brand-yunnan`、全部需要凭据的入口。可通过 `GET /api/ops/access/audit`（owner 只读脱敏）复核。
+
+| 发现 | 结论 / 处理 |
+| --- | --- |
+| GitHub 仓库为 **public**，而 `BOOTSTRAP_SECRET` 硬编码在 Worker 源码 | 引导接口虽已消费（410），仍删除硬编码常量并把 `/api/ops/access/bootstrap` 改为永久 410，不再接受任何 key |
+| `/api/field/ping` 前端把 token 放 body，服务端只认 `Authorization`，实地采集页永远登不进 | 后端兼容 body token + 前端改用 `Authorization` 头；提示文案改为「登录密码 / 访问码」 |
+| `access_keys` 3 把密钥（owner / agent / viewer）均有效，无过期 | 属设计内；owner 可在「权限与审计」停用或新增，所有写操作记 `audit_log` |
+| `admin_users` 表存在但 Worker 未使用 | 不构成登录入口，审计接口只返回行数与列名 |
+| R2 `xyong-media` 无 r2.dev 公开直链，媒体经 Worker `/media/*` 代理 | 无访问码泄露；照片清单走站内静态资源 |
+| 公开页面 `console.html` 与文档仍写「Cloudflare Access + ADMIN_TOKEN 双保护」「36 张表」 | 改为登录密码 + 分级访问码 + `opsGate`，并修正为 42 张表 |
+| 残留文件 `worker/src/（11.7）.ts` 含另一套 `OPS_TOKEN`/`ADMIN_TOKEN` 鉴权 | 删除（不参与构建，避免误导） |
+| `~/.xyong_admin` 不存在，`sync-catalog.py --push` 需 `XYONG_ADMIN_TOKEN` | 改密码后须同步该环境变量 / 文件，向导页已提示 |
+
+**自行设置密码向导** `https://xyong.ccwu.cc/setup-password`（noindex，页面不含任何凭据）：
+
+1. 填「当前凭据」= 现有登录密码或 owner 访问码，仅用于本次请求头授权。
+2. 输入自己想要的「新登录密码」并确认一次（≥8 位）。
+3. 点「设置并立即生效」→ `POST /api/ops/token` 以当前凭据作 Bearer → 新密码写入 D1 `settings.admin_token`，旧密码立即失效。
+4. 页面把新密码写入同源 localStorage `xyong_console_key`，打开 `/ops-console` 即自动登录。
+5. 向导页「查看凭据状态」调用 `/api/ops/access/audit` 展示脱敏的密钥、settings 键名、引导/R2 状态、各入口鉴权方式。
 
 ## 〇、产品数据驱动：唯一数据源 `db/product-catalog.csv`
 
@@ -135,9 +158,10 @@ db/procurement.csv（20 列，采购平台 11 字段 + 后端扩展字段）
 
 ## 二、中台：地址与登录
 
-- 地址：https://ops.xyong.ccwu.cc （Pages 项目 `xyong-ops`）
-- 登录：输入运营访问码（`ADMIN_TOKEN`；D1 `settings.admin_token` 优先），以 `Bearer` 传给 API
-- 登录后「密钥」页可查看/更换访问码；更换后立即生效，请妥善保管
+- 地址：https://xyong.ccwu.cc/ops-console （新控制台）；https://ops.xyong.ccwu.cc （旧中台，Direct Upload 版）
+- 登录：输入**登录密码**（D1 `settings.admin_token`）或 owner / agent / viewer 分级访问码，以 `Bearer` 传给 API；两者在 `resolveAccess()` 里统一解析
+- 密码由所有者自行设置：https://xyong.ccwu.cc/setup-password ；登录后「权限与审计 → 登录密码」可查看 / 更换
+- 凭据状态自查（owner 只读脱敏）：`GET /api/ops/access/audit`
 - 13 个模块：概览、商品、采购入库、订单/发货、支付、客户、线索/订阅、优惠券、邮箱/表单、产品采集、实地采集、AI 工作区、密钥
 
 ## 三、商品上架（三种方式）
