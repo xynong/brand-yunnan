@@ -1124,7 +1124,7 @@ export default {
 
     if (url.pathname === '/api/health') {
       const pm = await photoManifest(env);
-      return json({ ok: true, service: 'xyong-commerce-api', version: '4.2.0', catalog: 'four-categories', data_source: 'product-catalog.csv',
+      return json({ ok: true, service: 'xyong-commerce-api', version: '4.3.0', catalog: 'four-categories', data_source: 'product-catalog.csv',
         category_order: CATEGORY_ORDER, photo_channel: { total_photos: pm.total_photos, uploaded_count: pm.categories.reduce((s, c) => s + c.uploaded_count, 0), page_auto_update: true },
         ...(await hygieneProof(env)), procurement: await procurementProof(env), ops_platform: await opsPlatformProof(env),
         space_source: { connected: true, space_id: SPACE_SOURCE.space_id, rev: 'b715077ee932',
@@ -1264,7 +1264,7 @@ export default {
     if (url.pathname === '/api/store/operations' && request.method === 'GET') {
       const a: any = await analyticsData(env, Number(url.searchParams.get('days') || 30));
       const recent = await env.DB.prepare(
-        `SELECT order_no, status, payment_status, ROUND(total_cents/100.0,2) AS total_usd, created_at FROM orders ORDER BY created_at DESC LIMIT 8`
+        `SELECT o.order_no, o.status, p.status AS payment_status, ROUND(o.total_cents/100.0,2) AS total_usd, o.created_at FROM orders o LEFT JOIN payments p ON CAST(p.order_id AS INTEGER)=o.id ORDER BY o.created_at DESC LIMIT 8`
       ).all<any>().catch(() => ({ results: [] as any[] }));
       return json({
         ok: true, real_data: true, currency: 'USD', generated_at: a.generated_at,
@@ -2327,7 +2327,7 @@ export default {
         ).all<{name: string}>();
         const r2Result = await env.ASSETS.list({ limit: 1 });
         return json({
-          ok: true, version: '4.2.0', mode: 'read_only', checked_at: new Date().toISOString(),
+          ok: true, version: '4.3.0', mode: 'read_only', checked_at: new Date().toISOString(),
           role: (await resolveAccess(request, env))?.role,
           access: await opsPlatformProof(env),
           d1: { connected: true, database: 'xyong-db', table_count: tableResult.results.length, tables: tableResult.results.map(row => row.name) },
