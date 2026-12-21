@@ -1,7 +1,7 @@
-/* 产品设计广告位 → 品类页自动更新通道
- * 数据源：GET /api/store/ads（严格四品顺序，主视觉与图集全部为真实实拍照片）。
- * 中台「产品设计广告」改文案 / 选主视觉，或「照片 / 页面更新」上传新照片后，
- * 刷新本页即自动更新，无需改页面代码、无需重新部署。
+/* 统一产品主视觉 → 品类页自动更新通道（v5.0.0）
+ * 数据源：GET /api/store/catalog（严格四品顺序；唯一主视觉 hero + 实拍图集 gallery）。
+ * 首页 / 商城 / 品类页 / 产品详情页读同一份数据与同一张主视觉，不再各造一套。
+ * 中台「产品与页面统一设置」改主视觉/文案，或「照片 / 页面更新」上传实拍后，刷新即生效。
  */
 (function () {
   var API = 'https://apixyong.ccwu.cc';
@@ -17,6 +17,7 @@
     + '.ad-slot .xy-ad-sub{font-size:13.5px;line-height:1.7;opacity:.94}'
     + '.ad-slot .xy-ad-tag{display:inline-block;margin-top:12px;font-size:11px;letter-spacing:.08em;border:1px solid rgba(255,255,255,.55);border-radius:20px;padding:3px 10px}'
     + '.ad-slot .xy-ad-cta{display:inline-block;margin:16px 8px 0 0;padding:9px 18px;border-radius:22px;background:#fff;color:#17231f;font-size:12.5px;text-decoration:none}'
+    + '.ad-slot .xy-ad-cta.ghost{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.7)}'
     + '.ad-slot .xy-ad-photos{display:flex;gap:7px;flex-wrap:wrap;padding:12px 0 0}'
     + '.ad-slot .xy-ad-photos button{width:52px;height:52px;padding:0;border:2px solid transparent;border-radius:7px;overflow:hidden;cursor:pointer;background:#fff;opacity:.8}'
     + '.ad-slot .xy-ad-photos button.on{border-color:#a6633c;opacity:1}'
@@ -30,32 +31,34 @@
     if (!box) return;
     var slug = box.getAttribute('data-ad-slot');
     if (ORDER.indexOf(slug) < 0) return;
-    fetch(API + '/api/store/ads?t=' + Date.now(), { cache: 'no-store' })
+    fetch(API + '/api/store/catalog?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw 0; return r.json(); })
       .then(function (d) {
         var c = (d.categories || []).filter(function (x) { return x.slug === slug; })[0];
         if (!c) return;
         var copy = lang() === 'en' ? (c.ad_en || {}) : (c.ad_zh || {});
-        var photos = (c.photos || []).slice();
-        if (c.hero && photos.indexOf(c.hero) < 0) photos.unshift(c.hero);
+        // 统一口径：唯一主视觉 + 实拍图集，不含海报/占位素材混排
+        var photos = [c.hero].concat(c.gallery || []).filter(function (u, i, a) { return u && a.indexOf(u) === i; });
         if (!photos.length) return;
-        var active = Math.max(0, photos.indexOf(c.hero));
+        var active = 0;
+        var detail = (c.links && c.links.detail_page) || '/product.html?sku=' + encodeURIComponent(c.sku || '');
         box.innerHTML = CSS
-          + '<div class="xy-ad-head"><h3>产品设计广告 · ' + esc(c.category_label) + '</h3>'
-          + '<span>' + esc(c.name) + ' · ' + photos.length + ' 张真实实拍 · 顺序 ' + c.position + '/4 · 上传后自动同步</span></div>'
+          + '<div class="xy-ad-head"><h3>统一产品主视觉 · ' + esc(c.category_label) + '</h3>'
+          + '<span>' + esc(c.name) + ' · ' + (c.gallery || []).length + ' 张实拍 · 顺序 ' + c.position + '/4 · USD ' + esc(c.price_usd) + '</span></div>'
           + '<div class="xy-ad" data-xy-ad>'
-          + '<img class="xy-ad-img" data-xy-hero src="' + esc(photos[active]) + '" alt="' + esc(c.name) + ' 广告主视觉">'
+          + '<img class="xy-ad-img" data-xy-hero src="' + esc(photos[active]) + '" alt="' + esc(c.name) + ' 产品主视觉">'
           + '<div class="xy-ad-shade"></div>'
           + '<div class="xy-ad-copy"><div class="xy-ad-eyebrow">' + esc(copy.eyebrow || '') + '</div>'
           + '<div class="xy-ad-title">' + esc(copy.headline || c.name) + '</div>'
           + '<div class="xy-ad-sub">' + esc(copy.subline || '') + '</div>'
-          + '<span class="xy-ad-tag">' + esc(copy.tag || '') + '</span><br>'
-          + '<a class="xy-ad-cta" href="/shop/?category=' + encodeURIComponent(slug) + '">' + esc(copy.cta || '进入商城') + ' →</a>'
+          + '<span class="xy-ad-tag">' + esc(c.hero_source || '') + '</span><br>'
+          + '<a class="xy-ad-cta" href="' + esc(detail) + '">' + (lang() === 'zh' ? '查看详情 · 询价下单' : 'View details · Inquire & Order') + ' →</a>'
+          + '<a class="xy-ad-cta ghost" href="/shop/?category=' + encodeURIComponent(slug) + '">' + (lang() === 'zh' ? '进入商城' : 'Shop all') + '</a>'
           + '</div></div>'
           + '<div class="xy-ad-photos" data-xy-strip>' + photos.map(function (u, i) {
             return '<button type="button" class="' + (i === active ? 'on' : '') + '" data-i="' + i + '"><img src="' + esc(u) + '" alt="实拍 ' + (i + 1) + '" onerror="this.parentNode.style.display=\'none\'"></button>';
           }).join('') + '</div>'
-          + '<p class="xy-ad-note">主视觉来自照片通道（' + esc(c.hero_source || '') + '）；配置来源 ' + esc(c.config_source === 'settings' ? '中台已保存' : '默认广告文案') + ' · 通道 /api/store/ads → 品类页自动渲染</p>';
+          + '<p class="xy-ad-note">统一数据源 /api/store/catalog · 主视觉 ' + esc(c.hero_source || '') + ' · 素材校验 ' + esc((c.material_check && c.material_check.ready) ? 'SOP-02 齐备' : '待补：' + ((c.material_check && c.material_check.missing) || []).join('、')) + '</p>';
         var hero = box.querySelector('[data-xy-hero]');
         var strip = box.querySelector('[data-xy-strip]');
         function setImg(i) {

@@ -39,7 +39,9 @@ const STATIC_FILES = [
   // 所有者自行设置登录密码的向导（不含任何凭据，noindex）
   'setup-password.html',
   // 云南精品采购数据平台（前端只读视图，数据源 /api/store/procurement）
-  'procurement.html'
+  'procurement.html',
+  // 客户侧产品详情页（SOP-02 五段结构，数据源 /api/store/catalog）
+  'product.html'
 ];
 
 if (existsSync(home)) {

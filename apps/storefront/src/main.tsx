@@ -39,12 +39,15 @@ type CartItem = {
   quantity: number;
 };
 
-// 产品设计广告位：/api/store/ads 提供，主视觉与图集全部来自真实实拍照片。
+// 统一产品数据源 /api/store/catalog：一个产品 = 唯一主视觉 + 实拍图集 + 产品数据。
+// 首页 / 商城 / 品类页 / 详情页读同一份，不再各造一套视觉。
 type AdCopy = { eyebrow: string; headline: string; subline: string; tag: string; cta: string; enabled?: boolean };
 type AdSlot = {
-  position: number; slug: string; sku: string; name: string; category_label: string;
-  origin?: string; hero: string; hero_source?: string; photos: string[]; photo_count: number;
+  position: number; slug: string; sku: string; name: string; name_en?: string; category_label: string;
+  origin?: string; price_usd?: number; hero: string; hero_source?: string;
+  gallery: string[]; design?: string[]; photo_count?: number;
   ad_zh: AdCopy; ad_en: AdCopy; enabled: boolean;
+  links?: { detail_page: string; category_page: string; shop: string };
 };
 
 const messages = {
@@ -310,15 +313,14 @@ function ProductGallery({ src, photos, alt, fallback }: { src?: string; photos: 
   );
 }
 
-// 产品设计广告位：真实实拍主视觉 + 广告设计层 + 缩略图图集。
-// 照片通道里若某张图失效，自动跳到下一张可用实拍照片，不再退回灰底文字占位。
+// 统一主视觉：默认只显示 catalog.hero；缩略图仅在实拍 gallery 之间切换。
+// 行动号召跳产品详情页（SOP-01 的 Inquire & Order），不再只是换一张图。
 function AdCreative({ slot, lang, fallbackSrc, photos, alt }: {
   slot?: AdSlot; lang: Language; fallbackSrc?: string; photos: string[]; alt: string;
 }) {
+  const realPhotos = Array.from(new Set((slot?.gallery?.length ? slot.gallery : photos).filter(Boolean))) as string[];
   const list = Array.from(new Set([
-    ...(slot ? [slot.hero, ...slot.photos] : []),
-    ...(fallbackSrc ? [fallbackSrc] : []),
-    ...photos,
+    slot?.hero || fallbackSrc || '', ...realPhotos,
   ].filter(Boolean) as string[]));
   const [active, setActive] = useState(0);
   const [bad, setBad] = useState<string[]>([]);
@@ -331,6 +333,7 @@ function AdCreative({ slot, lang, fallbackSrc, photos, alt }: {
     const next = list.map((u, i) => ({ u, i })).find(x => x.u !== current && !bad.includes(x.u));
     if (next) setActive(next.i);
   };
+  const detail = slot?.links?.detail_page || `/product.html?sku=${encodeURIComponent(slot?.sku || '')}`;
   return (
     <div className={'ad-creative' + (slot ? ' ad-' + slot.slug : '')}>
       {current && !allBad ? (
@@ -344,12 +347,8 @@ function AdCreative({ slot, lang, fallbackSrc, photos, alt }: {
           <span className="ad-eyebrow">{copy.eyebrow}</span>
           <strong className="ad-headline">{copy.headline}</strong>
           <span className="ad-subline">{copy.subline}</span>
-          <span className="ad-tag">{copy.tag} · {list.length} 张实拍</span>
-          <button
-            type="button"
-            className="ad-cta"
-            onClick={() => setActive(i => (i + 1) % Math.max(1, list.length))}
-          >{copy.cta} →</button>
+          <span className="ad-tag">{slot?.price_usd ? `USD ${slot.price_usd}` : copy.tag} · {realPhotos.length} 张实拍</span>
+          <a className="ad-cta" href={detail}>{lang === 'zh' ? '查看详情 · 询价下单' : 'View details · Inquire & Order'} →</a>
         </div>
       )}
       {slot && <span className="ad-index">{String(slot.position).padStart(2, '0')}</span>}
@@ -361,7 +360,7 @@ function AdCreative({ slot, lang, fallbackSrc, photos, alt }: {
               key={u}
               className={i === active ? 'active' : ''}
               onClick={() => setActive(i)}
-              aria-label={`${alt} · 实拍 ${i + 1}`}
+              aria-label={`${alt} · ${lang === 'zh' ? '实拍' : 'photo'} ${i + 1}`}
             >
               <img
                 src={imageSrc(u)}
@@ -474,15 +473,15 @@ function App() {
 
     void loadProducts();
 
-    // 产品设计广告位：照片上传或中台改配置后，刷新页面即自动生效。
+    // 统一产品数据源：照片上传或中台改配置后，全站刷新即生效。
     (async () => {
       try {
-        const resp = await fetch(`${API}/api/store/ads`);
+        const resp = await fetch(`${API}/api/store/catalog`);
         if (!resp.ok) return;
         const data = await resp.json() as { categories?: AdSlot[] };
         if (!cancelled) setAds(data.categories ?? []);
       } catch {
-        // 广告位接口不可用时回退到商品实拍图集，页面仍可正常访问。
+        // 统一接口不可用时回退到商品实拍图集，页面仍可正常访问。
       }
     })();
 
@@ -739,8 +738,12 @@ function App() {
         <nav>
           <a href="/">{t.navHome}</a>
           <a href="#shop">{t.navShop}</a>
-          <a href="#origin">{t.navOrigin}</a>
-          <a href="#trace">{t.navTrace}</a>
+          <a href="/product.html?sku=COF-NUJ-001">{lang === 'zh' ? '精品咖啡' : 'Coffee'}</a>
+          <a href="/product.html?sku=TEA-LC-001">{lang === 'zh' ? '古树茶' : 'Ancient Tea'}</a>
+          <a href="/product.html?sku=TRU-001-100g">{lang === 'zh' ? '黑松露' : 'Truffle'}</a>
+          <a href="/product.html?sku=SKU-1793888955283">{lang === 'zh' ? '植物精油' : 'Essential Oil'}</a>
+          <a href="/track">{lang === 'zh' ? '订单查询' : 'Track Order'}</a>
+          <a href="/support">{lang === 'zh' ? '客服支持' : 'Support'}</a>
           <button
             type="button"
             className="lang-btn"

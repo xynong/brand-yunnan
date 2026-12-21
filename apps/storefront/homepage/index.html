@@ -49,7 +49,7 @@ header.scrolled{background:rgba(247,242,234,.94);backdrop-filter:blur(14px);padd
 .brand{display:flex;align-items:center;gap:11px;font-family:var(--serif);font-size:21px;letter-spacing:.06em;font-weight:600}
 .brand em{font-style:normal;font-family:var(--sans);font-size:12px;letter-spacing:.18em;color:var(--muted);margin-left:6px}
 .brand svg{flex:none}
-nav.links{display:flex;gap:30px;align-items:center;font-size:13px;letter-spacing:.04em}
+nav.links{display:flex;gap:17px;align-items:center;font-size:12.5px;letter-spacing:.02em;white-space:nowrap}
 nav.links a{position:relative;padding:6px 0}
 nav.links a:after{content:'';position:absolute;left:0;bottom:0;width:0;height:1px;background:var(--clay);transition:.25s}
 nav.links a:hover:after{width:100%}
@@ -89,7 +89,10 @@ nav.links a:hover:after{width:100%}
 .pcard:hover{transform:translateY(-7px);box-shadow:var(--shadow);border-color:rgba(180,101,58,.4)}
 .pcard .visual{height:190px;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center}
 .pcard .visual:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,rgba(23,35,31,.12))}
-.pcard .visual .glyph{font-family:var(--serif);font-size:88px;color:rgba(255,255,255,.5);line-height:1}
+.pcard .visual .glyph{display:none}
+.pcard .visual img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .6s}
+.pcard:hover .visual img{transform:scale(1.04)}
+.pcard .visual .vph{font-family:var(--serif);font-size:20px;color:rgba(255,255,255,.72);letter-spacing:.3em}
 .v-coffee{background:linear-gradient(145deg,#6B4433,#A9764F)}
 .v-tea{background:linear-gradient(145deg,#2C4A3B,#7C9A6B)}
 .v-truffle{background:linear-gradient(145deg,#2E2A2C,#6E5B52)}
@@ -178,18 +181,17 @@ footer{background:var(--ink);color:#E8E5DD;padding:70px 0 28px}
       <span>XYONG <em data-zh='云南精品园' data-en='YUNNAN SPECIALTY GARDEN'>云南精品园</em></span>
     </a>
     <nav class='links' id='navlinks'>
-      <a href='#four' data-zh='四品精选' data-en='The Four'>四品精选</a>
-      <a href='#trace' data-zh='风土溯源' data-en='Traceability'>风土溯源</a>
-      <a href='#system' data-zh='一体系统' data-en='Our System'>一体系统</a>
-      <a href='/shop/' data-zh='在线商城' data-en='Shop'>在线商城</a>
+      <a href='/shop/' data-zh='全部商品' data-en='Shop All'>全部商品</a>
+      <a href='/product.html?sku=COF-NUJ-001' data-zh='精品咖啡' data-en='Coffee'>精品咖啡</a>
+      <a href='/product.html?sku=TEA-LC-001' data-zh='古树茶' data-en='Ancient Tea'>古树茶</a>
+      <a href='/product.html?sku=TRU-001-100g' data-zh='黑松露' data-en='Truffle'>黑松露</a>
+      <a href='/product.html?sku=SKU-1793888955283' data-zh='植物精油' data-en='Essential Oil'>植物精油</a>
       <a href='/track' data-zh='订单查询' data-en='Track Order'>订单查询</a>
       <a href='/support' data-zh='客服支持' data-en='Support'>客服支持</a>
-      <a href='/operations' data-zh='运营看板' data-en='Live Operations'>运营看板</a>
-      <a href='#letter' data-zh='山间来信' data-en='Newsletter'>山间来信</a>
     </nav>
     <div class='nav-right'>
       <div class='lang' role='group' aria-label='Language'><button data-set-lang='zh' class='on'>中文</button><button data-set-lang='en'>EN</button></div>
-      <a class='btn solid' href='/shop/' data-zh='进入商城' data-en='Shop Now' style='padding:9px 18px'>进入商城</a>
+      <a class='btn solid' href='/shop/' data-zh='立即选购' data-en='Shop Now' style='padding:9px 18px'>立即选购</a>
       <button class='burger' id='burger' aria-label='Menu'><span></span><span></span><span></span></button>
     </div>
   </div>
@@ -239,13 +241,13 @@ footer{background:var(--ink);color:#E8E5DD;padding:70px 0 28px}
   <div class='wrap'>
     <div class='sec-head reveal'>
       <div><div class='eyebrow' data-zh='精选四品' data-en='The Four · Signature Selections'>精选四品</div><h2 style='margin-top:18px' data-zh='四座山，四种收成' data-en='Four Mountains, Four Harvests'>四座山，四种收成</h2></div>
-      <p data-zh='每个品类独立标准、独立批次、独立检测档案。点开看产地与风味，或直接在商城按品类筛选。' data-en='Each category carries its own standard, batch and lab record. Explore the origin, or filter the shop by category.'>每个品类独立标准、独立批次、独立检测档案。点开看产地与风味，或直接在商城按品类筛选。</p>
+      <p data-zh='四个产品，统一的主视觉、实拍图集与产品数据。点开查看详情页，按 SOP-02 结构呈现产地、工艺、风味、规格并询价下单。' data-en='Four products, one unified hero, photo gallery and product data. Open a detail page with origin, craft, flavour, specification and Inquire & Order.'>每个品类独立标准、独立批次、独立检测档案。点开看产地与风味，或直接在商城按品类筛选。</p>
     </div>
-    <div class='pgrid'>
-      <a class='pcard reveal' href='/coffee.html'><div class='visual v-coffee'><span class='num'>01 / COFFEE</span><span class='glyph'>咖</span></div><div class='body'><div class='kicker' data-zh='云南精品咖啡' data-en='Yunnan Specialty Coffee'>云南精品咖啡</div><h3 data-zh='火山灰与雪山融水' data-en='Volcanic Ash & Snowmelt'>火山灰与雪山融水</h3><div class='origin' data-zh='普洱 · 保山 · 怒江坝 ｜ 海拔 1,500–1,800m' data-en='Pu’er · Baoshan · Nujiang ｜ 1,500–1,800 m'>普洱 · 保山 · 怒江坝 ｜ 海拔 1,500–1,800m</div><div class='tags'><span data-zh='铁皮卡' data-en='Typica'>铁皮卡</span><span data-zh='水洗 / 日晒' data-en='Washed / Natural'>水洗 / 日晒</span><span data-zh='杯测 89' data-en='Cupping 89'>杯测 89</span></div><div class='go'><span data-zh='了解产区' data-en='Explore origin'>了解产区</span><i>→</i></div></div></a>
-      <a class='pcard reveal' href='/tea.html'><div class='visual v-tea'><span class='num'>02 / TEA</span><span class='glyph'>茶</span></div><div class='body'><div class='kicker' data-zh='云南古树茶' data-en='Ancient Tree Tea'>云南古树茶</div><h3 data-zh='三百年，一芽二叶' data-en='Three Centuries, One Bud'>三百年，一芽二叶</h3><div class='origin' data-zh='临沧 · 普洱 · 西双版纳 ｜ 日光晒青' data-en='Lincang · Pu’er · Xishuangbanna ｜ Sun-dried'>临沧 · 普洱 · 西双版纳 ｜ 日光晒青</div><div class='tags'><span data-zh='古树' data-en='Ancient Trees'>古树</span><span data-zh='兰香' data-en='Orchid'>兰香</span><span data-zh='蜜甜' data-en='Honey'>蜜甜</span></div><div class='go'><span data-zh='了解产区' data-en='Explore origin'>了解产区</span><i>→</i></div></div></a>
-      <a class='pcard reveal' href='/truffle.html'><div class='visual v-truffle'><span class='num'>03 / TRUFFLE</span><span class='glyph'>露</span></div><div class='body'><div class='kicker' data-zh='云南黑松露' data-en='Yunnan Black Truffle'>云南黑松露</div><h3 data-zh='当日出土，低温直达' data-en='Found Today, Chilled Today'>当日出土，低温直达</h3><div class='origin' data-zh='丽江 · 香格里拉 · 曲靖 ｜ 约 3,000m' data-en='Lijiang · Shangri-La · Qujing ｜ ~3,000 m'>丽江 · 香格里拉 · 曲靖 ｜ 约 3,000m</div><div class='tags'><span data-zh='猎犬寻采' data-en='Dog-hunted'>猎犬寻采</span><span data-zh='冬季限定' data-en='Winter Only'>冬季限定</span><span data-zh='冷链' data-en='Cold Chain'>冷链</span></div><div class='go'><span data-zh='了解产区' data-en='Explore origin'>了解产区</span><i>→</i></div></div></a>
-      <a class='pcard reveal' href='/oil.html'><div class='visual v-oil'><span class='num'>04 / BOTANICALS</span><span class='glyph'>香</span></div><div class='body'><div class='kicker' data-zh='云南气味地图' data-en='Yunnan Scent Map'>云南气味地图</div><h3 data-zh='把云南装进瓶子里' data-en='Yunnan, Bottled'>把云南装进瓶子里</h3><div class='origin' data-zh='昆明 · 红河 · 丽江等七地 ｜ 纯露打底' data-en='Kunming · Honghe · Lijiang + 4 ｜ Hydrosol Base'>昆明 · 红河 · 丽江等七地 ｜ 纯露打底</div><div class='tags'><span data-zh='0 添加' data-en='No Additives'>0 添加</span><span data-zh='四款香型' data-en='Four Scents'>四款香型</span><span data-zh='礼盒' data-en='Gift Sets'>礼盒</span></div><div class='go'><span data-zh='了解产区' data-en='Explore origin'>了解产区</span><i>→</i></div></div></a>
+    <div class='pgrid' id='fourGrid'>
+      <a class='pcard reveal' href='/coffee.html'><div class='visual v-coffee'><span class='num'>01 / COFFEE</span><span class='vph' data-catalog-hero='v-coffee'>云南精品咖啡</span></div><div class='body'><div class='kicker' data-zh='云南精品咖啡' data-en='Yunnan Specialty Coffee'>云南精品咖啡</div><h3 data-zh='火山灰与雪山融水' data-en='Volcanic Ash & Snowmelt'>火山灰与雪山融水</h3><div class='origin' data-zh='普洱 · 保山 · 怒江坝 ｜ 海拔 1,500–1,800m' data-en='Pu’er · Baoshan · Nujiang ｜ 1,500–1,800 m'>普洱 · 保山 · 怒江坝 ｜ 海拔 1,500–1,800m</div><div class='tags'><span data-zh='铁皮卡' data-en='Typica'>铁皮卡</span><span data-zh='水洗 / 日晒' data-en='Washed / Natural'>水洗 / 日晒</span><span data-zh='杯测 89' data-en='Cupping 89'>杯测 89</span></div><div class='go'><span data-zh='了解产区' data-en='Explore origin'>了解产区</span><i>→</i></div></div></a>
+      <a class='pcard reveal' href='/tea.html'><div class='visual v-tea'><span class='num'>02 / TEA</span><span class='vph' data-catalog-hero='v-tea'>云南古树茶</span></div><div class='body'><div class='kicker' data-zh='云南古树茶' data-en='Ancient Tree Tea'>云南古树茶</div><h3 data-zh='三百年，一芽二叶' data-en='Three Centuries, One Bud'>三百年，一芽二叶</h3><div class='origin' data-zh='临沧 · 普洱 · 西双版纳 ｜ 日光晒青' data-en='Lincang · Pu’er · Xishuangbanna ｜ Sun-dried'>临沧 · 普洱 · 西双版纳 ｜ 日光晒青</div><div class='tags'><span data-zh='古树' data-en='Ancient Trees'>古树</span><span data-zh='兰香' data-en='Orchid'>兰香</span><span data-zh='蜜甜' data-en='Honey'>蜜甜</span></div><div class='go'><span data-zh='了解产区' data-en='Explore origin'>了解产区</span><i>→</i></div></div></a>
+      <a class='pcard reveal' href='/truffle.html'><div class='visual v-truffle'><span class='num'>03 / TRUFFLE</span><span class='vph' data-catalog-hero='v-truffle'>云南黑松露</span></div><div class='body'><div class='kicker' data-zh='云南黑松露' data-en='Yunnan Black Truffle'>云南黑松露</div><h3 data-zh='当日出土，低温直达' data-en='Found Today, Chilled Today'>当日出土，低温直达</h3><div class='origin' data-zh='丽江 · 香格里拉 · 曲靖 ｜ 约 3,000m' data-en='Lijiang · Shangri-La · Qujing ｜ ~3,000 m'>丽江 · 香格里拉 · 曲靖 ｜ 约 3,000m</div><div class='tags'><span data-zh='猎犬寻采' data-en='Dog-hunted'>猎犬寻采</span><span data-zh='冬季限定' data-en='Winter Only'>冬季限定</span><span data-zh='冷链' data-en='Cold Chain'>冷链</span></div><div class='go'><span data-zh='了解产区' data-en='Explore origin'>了解产区</span><i>→</i></div></div></a>
+      <a class='pcard reveal' href='/oil.html'><div class='visual v-oil'><span class='num'>04 / BOTANICALS</span><span class='vph' data-catalog-hero='v-oil'>云南植物精油</span></div><div class='body'><div class='kicker' data-zh='云南气味地图' data-en='Yunnan Scent Map'>云南气味地图</div><h3 data-zh='把云南装进瓶子里' data-en='Yunnan, Bottled'>把云南装进瓶子里</h3><div class='origin' data-zh='昆明 · 红河 · 丽江等七地 ｜ 纯露打底' data-en='Kunming · Honghe · Lijiang + 4 ｜ Hydrosol Base'>昆明 · 红河 · 丽江等七地 ｜ 纯露打底</div><div class='tags'><span data-zh='0 添加' data-en='No Additives'>0 添加</span><span data-zh='四款香型' data-en='Four Scents'>四款香型</span><span data-zh='礼盒' data-en='Gift Sets'>礼盒</span></div><div class='go'><span data-zh='了解产区' data-en='Explore origin'>了解产区</span><i>→</i></div></div></a>
     </div>
     <div style='text-align:center;margin-top:44px'><a class='btn solid' href='/shop/' data-zh='进入在线商城 · 按品类选购' data-en='Enter the Shop · Browse All'>进入在线商城 · 按品类选购</a></div>
   </div>
@@ -320,8 +322,8 @@ footer{background:var(--ink);color:#E8E5DD;padding:70px 0 28px}
     <div class='fgrid'>
       <div class='fbrand'><div class='brand'><svg width='30' height='30' viewBox='0 0 30 30' fill='none' aria-hidden='true'><path d='M3 22 L11 9 L16 16 L20 11 L27 22' stroke='#C9A227' stroke-width='1.6'/><path d='M6 26 H24' stroke='#E8E5DD' stroke-width='1.4'/><circle cx='15' cy='5' r='1.6' fill='#B4653A'/></svg><span>XYONG <em data-zh='云南精品园' data-en='YUNNAN SPECIALTY GARDEN'>云南精品园</em></span></div><p data-zh='跨境电商独立站 · 云南精品直采 · 批次可溯。高山直采，一站式前端、中台与后端运营体系。' data-en='Cross-border DTC independent site · Direct sourcing from Yunnan · Batch traceable. One integrated storefront, ops center and backend.'>跨境电商独立站 · 云南精品直采 · 批次可溯。高山直采，一站式前端、中台与后端运营体系。</p></div>
       <div><h4 data-zh='选购' data-en='Shop'>选购</h4><a href='/shop/' data-zh='在线商城' data-en='All Products'>在线商城</a><a href='/coffee.html' data-zh='云南精品咖啡' data-en='Specialty Coffee'>云南精品咖啡</a><a href='/tea.html' data-zh='云南古树茶' data-en='Ancient Tree Tea'>云南古树茶</a><a href='/truffle.html' data-zh='云南黑松露' data-en='Black Truffle'>云南黑松露</a><a href='/oil.html' data-zh='云南气味地图' data-en='Yunnan Scent Map'>云南气味地图</a></div>
-      <div><h4 data-zh='关于与溯源' data-en='About & Trace'>关于与溯源</h4><a href='#origin' data-zh='品牌理念' data-en='Our Philosophy'>品牌理念</a><a href='#trace' data-zh='风土溯源' data-en='Traceability'>风土溯源</a><a href='#wholesale' data-zh='批发与产地定制' data-en='Wholesale & Sourcing'>批发与产地定制</a><a href='/console.html' data-zh='系统架构' data-en='System Architecture'>系统架构</a><a href='/sitemap.xml' data-zh='站点地图' data-en='Sitemap'>站点地图</a></div>
-      <div><h4 data-zh='运营与联络' data-en='Operations & Contact'>运营与联络</h4><a href='/ops.html' data-zh='OPC 运营指挥台' data-en='OPC Command Desk'>OPC 运营指挥台</a><a href='/ops-console' data-zh='运营管理（中台）' data-en='Operations Center'>运营管理（中台）</a><a href='/track' data-zh='订单 / 物流查询' data-en='Track Order'>订单 / 物流查询</a><a href='/support' data-zh='客服支持' data-en='Support'>客服支持</a><a href='https://apixyong.ccwu.cc/field/' data-zh='实地采集' data-en='Field Capture'>实地采集</a><a href='mailto:xyong@xyong.ccwu.cc'>xyong@xyong.ccwu.cc</a></div>
+      <div><h4 data-zh='关于与溯源' data-en='About & Trace'>关于与溯源</h4><a href='#origin' data-zh='品牌理念' data-en='Our Philosophy'>品牌理念</a><a href='#trace' data-zh='风土溯源' data-en='Traceability'>风土溯源</a><a href='#wholesale' data-zh='批发与产地定制' data-en='Wholesale & Sourcing'>批发与产地定制</a><a href='/sitemap.xml' data-zh='站点地图' data-en='Sitemap'>站点地图</a></div>
+      <div><h4 data-zh='客户服务' data-en='Customer Care'>客户服务</h4><a href='/track' data-zh='订单 / 物流查询' data-en='Track Order'>订单 / 物流查询</a><a href='/support' data-zh='客服支持 / 询价下单' data-en='Support / Inquire & Order'>客服支持 / 询价下单</a><a href='#letter' data-zh='山间来信（订阅）' data-en='Newsletter'>山间来信（订阅）</a><a href='mailto:xyong@xyong.ccwu.cc'>xyong@xyong.ccwu.cc</a><a href='/ops-console' data-zh='运营管理（需登录）' data-en='Operations（login required）'>运营管理（需登录）</a></div>
     </div>
     <div class='fbottom'><span>© <span id='year'>2026</span> XYONG 云南精品园 · xyong.ccwu.cc</span><span id='status'><i></i><span data-zh='正在检测服务状态…' data-en='Checking service status…'>正在检测服务状态…</span></span><span data-zh='由 WorkBuddy 协助运营 · GitHub ↔ Cloudflare 持续部署' data-en='Operated with WorkBuddy · GitHub ↔ Cloudflare CI'>由 WorkBuddy 协助运营 · GitHub ↔ Cloudflare 持续部署</span></div>
   </div>
@@ -356,6 +358,27 @@ footer{background:var(--ink);color:#E8E5DD;padding:70px 0 28px}
   var cf=document.getElementById('contactForm'),cn=document.getElementById('contactNote');
   cf.addEventListener('submit',function(e){e.preventDefault();var d={name:cf.name.value.trim(),email:cf.email.value.trim(),message:'['+cf.topic.value+'] '+cf.message.value.trim(),source:'homepage_wholesale'};
     post('/api/contact',d,function(){cn.textContent=(lang==='zh'?'询单已送达，我们会在一个工作日内回复。':'Inquiry received. We reply within one business day.');cf.reset()},function(){cn.textContent=(lang==='zh'?'提交未成功，可直接发邮件到 xyong@xyong.ccwu.cc':'Submission failed — email xyong@xyong.ccwu.cc directly');location.href='mailto:xyong@xyong.ccwu.cc?subject=XYONG%20Wholesale%20Inquiry'})});
+  function esc(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+  function renderFour(d){
+    var grid=document.getElementById('fourGrid');
+    if(!grid||!d||!d.categories||!d.categories.length)return;
+    grid.innerHTML=d.categories.map(function(c,i){
+      var num=('0'+(i+1)).slice(-2);
+      var copy=(lang==='zh'?c.ad_zh:c.ad_en)||{};
+      var origin=c.origin||(lang==='zh'?'产地数据待补充':'Origin data to be supplied');
+      var tags=[c.unit,c.weight].filter(Boolean).join(' ')+' · USD '+c.price_usd;
+      return "<a class='pcard reveal in' href='"+esc(c.links&&c.links.detail_page)+"'>"
+        +"<div class='visual'><img src='"+esc(c.hero)+"' alt='"+esc(c.category_label)+"' loading='lazy' onerror=\"this.style.display='none'\"><span class='num'>"+num+" / "+esc(String(c.slug).toUpperCase())+"</span></div>"
+        +"<div class='body'><div class='kicker'>"+esc(c.category_label)+"</div>"
+        +"<h3>"+esc(copy.headline||c.category_label)+"</h3>"
+        +"<div class='origin'>"+esc(origin)+"</div>"
+        +"<div class='tags'><span>"+esc(tags)+"</span><span>"+esc(c.hero_source||'')+"</span></div>"
+        +"<div class='go'><span>"+(lang==='zh'?'查看详情 · 询价下单':'View details · Inquire & Order')+"</span><i>→</i></div></div></a>";
+    }).join('');
+  }
+  fetch(API+'/api/store/catalog').then(function(r){return r.json()}).then(renderFour).catch(function(){});
+  // 语言切换时重渲染中英文案（主视觉与数据始终是同一份）
+  document.querySelectorAll('.lang button').forEach(function(b){b.addEventListener('click',function(){setTimeout(function(){fetch(API+'/api/store/catalog').then(function(r){return r.json()}).then(renderFour).catch(function(){})},0)})});
   fetch(API+'/api/health').then(function(r){return r.json()}).then(function(d){var s=document.getElementById('status');s.classList.add('ok');s.querySelector('span[data-zh]').textContent=(lang==='zh'?'服务正常 · API '+(d.version||'online'):'Systems OK · API '+(d.version||'online'))}).catch(function(){var s=document.getElementById('status');s.querySelector('span[data-zh]').textContent=(lang==='zh'?'服务检测中':'Status unavailable')});
 })();
 </script>

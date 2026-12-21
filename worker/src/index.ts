@@ -1032,52 +1032,168 @@ const AD_DEFAULT: Record<string, any> = {
   },
 };
 
-async function adsPayload(env: Env) {
+// 把照片通道的混排列表拆成资料库 SOP-02 定义的三类素材：
+// 产品广告设计（-poster 海报） / 产品实拍照片（/media/photos 实拍） / 原始品牌素材（/assets 占位图）
+function splitPhotos(list: string[]) {
+  const design: string[] = [], gallery: string[] = [], brand: string[] = [];
+  for (const u of cleanPhotoList(list)) {
+    if (/-poster[.-]/i.test(u)) design.push(u);
+    else if (/\/assets\//i.test(u)) brand.push(u);
+    else gallery.push(u);
+  }
+  return { design, gallery, brand, candidates: [...design, ...gallery] };
+}
+
+// SOP-02 规定的英文详情页结构：产地 → 工艺 → 风味/功效 → 规格 → 行动号召
+const SOP_SECTIONS = [
+  { key: 'origin', zh: '产地', en: 'Origin' },
+  { key: 'craft', zh: '工艺', en: 'Craft' },
+  { key: 'flavor', zh: '风味 / 功效', en: 'Flavour / Benefits' },
+  { key: 'spec', zh: '规格', en: 'Specification' },
+  { key: 'cta', zh: '行动号召', en: 'Call to Action' },
+];
+const TODO_ZH = '待补充（按 SOP-02 列补足清单，未编造）';
+const TODO_EN = 'To be supplied (SOP-02 material checklist, not fabricated)';
+
+// ---------- 统一产品数据源（v5.0.0）----------
+// 一个产品 = 唯一主视觉 hero + 实拍图集 gallery + 产品数据 + 详情页文案。
+// 首页 / 商城 / 品类页 / 产品详情页 / 中台 全部只读 /api/store/catalog，不再各造一套视觉。
+// 主视觉优先「产品广告设计」；无广告设计时用实拍首图并明确列入补足清单。
+async function catalogPayload(env: Env) {
   const manifest = await photoManifest(env);
   const rows = await env.DB.prepare(
-    `SELECT p.sku,p.name,p.origin,c.slug AS category,ROUND(p.price_cents/100.0,2) AS price_usd
+    `SELECT p.sku,p.name,p.name_en,p.origin,p.origin_en,p.description_zh,p.description_en,
+            p.selling_points,p.unit,p.weight,p.available_qty,p.data_status,
+            c.slug AS category,ROUND(p.price_cents/100.0,2) AS price_usd
        FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.status='published'`
   ).all<any>().catch(() => ({ results: [] as any[] }));
   const bySlug: Record<string, any> = {};
   for (const r of (rows.results || [])) bySlug[String(r.category || '')] = r;
   const manifestBySlug: Record<string, any> = {};
   for (const c of manifest.categories) manifestBySlug[String(c.slug)] = c;
+  const spaceBySku: Record<string, any> = {};
+  for (const k of Object.keys((SPACE_SOURCE as any).products || {})) {
+    const p: any = (SPACE_SOURCE as any).products[k];
+    if (p?.sku) spaceBySku[String(p.sku)] = p;
+  }
   const categories: any[] = [];
   for (let i = 0; i < CATEGORY_ORDER.length; i++) {
     const slug = CATEGORY_ORDER[i];
     const c = manifestBySlug[slug] || {};
     const r = bySlug[slug] || {};
-    const photos = cleanPhotoList(c.photos || []);
+    const sku = String(c.sku || r.sku || '');
+    const sp = spaceBySku[sku] || {};
+    const src = sp.sourcing || {};
     const def = AD_DEFAULT[slug] || AD_DEFAULT.coffee;
-    let cfg: any = {};
-    let config_source = 'default';
+    const { design, gallery, brand, candidates } = splitPhotos(c.photos || []);
+    let cfg: any = {}, config_source = 'default';
     try {
       const raw = await getSetting(env, 'ad_config_' + slug);
       if (raw) { cfg = JSON.parse(raw); config_source = 'settings'; }
-    } catch { /* 配置损坏时回退默认文案 */ }
-    const hero = cleanPhotoList([cfg.hero])[0] || photos[0] || '';
+    } catch { /* 配置损坏时回退默认 */ }
+    const configured = cleanPhotoList([cfg.hero])[0];
+    const hero = (configured && candidates.indexOf(configured) >= 0 ? configured : '') || design[0] || gallery[0] || '';
+    const hero_source = hero === configured ? '中台 · 产品与页面统一设置'
+      : design.indexOf(hero) >= 0 ? '资料库 · 产品广告设计'
+      : '资料库 · 产品实拍照片（广告设计待补）';
     const ad_zh = { ...def.zh, ...(cfg.ad_zh || {}) };
     const ad_en = { ...def.en, ...(cfg.ad_en || {}) };
     ad_zh.headline = String(ad_zh.headline || r.name || CATEGORY_LABEL[slug]);
     ad_en.headline = String(ad_en.headline || CATEGORY_LABEL[slug]);
-    if (cfg.enabled === false) { ad_zh.enabled = false; ad_en.enabled = false; }
-    else { ad_zh.enabled = true; ad_en.enabled = true; }
+    const enabled = cfg.enabled !== false;
+    ad_zh.enabled = enabled; ad_en.enabled = enabled;
+
+    // SOP-02 素材校验：≥4 张实拍 / 1 张广告设计 / 产地故事 / 规格参数；缺项列清单，不编造
+    const libraryPhotos = Array.isArray(sp.photos) ? sp.photos : [];
+    const libraryAds = Array.isArray(sp.advertising) ? sp.advertising : [];
+    const checks = [
+      { key: 'real_photos', zh: '≥4 张实拍照片', en: 'At least 4 real photos', ok: gallery.length >= 4, value: gallery.length },
+      { key: 'advertising', zh: '1 张产品广告设计', en: '1 advertising design', ok: design.length > 0 || libraryAds.length > 0, value: design.length || libraryAds.length },
+      { key: 'origin_story', zh: '产地故事 / 产地数据', en: 'Origin story', ok: !!String(r.origin || src.origin || '').trim(), value: String(r.origin || src.origin || '').trim() ? 1 : 0 },
+      { key: 'specs', zh: '规格参数', en: 'Specifications', ok: !!String(src.specs || '').trim(), value: String(src.specs || '').trim() ? 1 : 0 },
+    ];
+    const missing = checks.filter(x => !x.ok).map(x => x.zh);
+
+    // 详情页文案按 SOP-02 五段结构，内容全部取自真实产品字段，空值标「待补充」
+    const points = String(r.selling_points || '').split('|').filter(Boolean);
+    const flavour = points.find(x => /风味|Notes|Flavour/i.test(x)) || String(src.notes || '').trim();
+    const specBody = [String(src.specs || ''), [r.unit, r.weight].filter(Boolean).join(' ')].filter(Boolean).join(' ｜ ');
+    const bodiesZh: Record<string, string> = {
+      origin: String(r.origin || src.origin || '').trim() || TODO_ZH,
+      craft: String(r.description_zh || '').trim() || TODO_ZH,
+      flavor: flavour || TODO_ZH,
+      spec: specBody || TODO_ZH,
+      cta: 'Inquire & Order 询价下单 · 加入购物车',
+    };
+    const bodiesEn: Record<string, string> = {
+      origin: String(r.origin_en || '').trim() || TODO_EN,
+      craft: String(r.description_en || '').trim() || TODO_EN,
+      flavor: flavour || TODO_EN,
+      spec: [String(src.specs || ''), [r.unit, r.weight].filter(Boolean).join(' ')].filter(Boolean).join(' | ') || TODO_EN,
+      cta: 'Inquire & Order · Add to cart',
+    };
+    const detail_copy = SOP_SECTIONS.map(s => ({
+      key: s.key, label_zh: s.zh, label_en: s.en, body_zh: bodiesZh[s.key], body_en: bodiesEn[s.key],
+    }));
+
     categories.push({
-      position: i + 1, slug, sku: String(c.sku || r.sku || ''),
-      name: String(r.name || c.name || CATEGORY_LABEL[slug]),
+      position: i + 1, slug, sku, name: String(r.name || c.name || CATEGORY_LABEL[slug]),
+      name_en: String(r.name_en || sp.name_en || CATEGORY_LABEL[slug]),
       category_label: CATEGORY_LABEL[slug], origin: r.origin || '', price_usd: Number(r.price_usd || 0),
-      hero, hero_source: cfg.hero ? 'ops-console 广告设置' : '照片通道首张实拍',
-      photos, photo_count: photos.length,
-      ad_zh, ad_en, ad: ad_zh, enabled: ad_zh.enabled !== false,
-      config_source,
+      currency: 'USD', unit: r.unit || '', weight: r.weight || '', available_qty: Number(r.available_qty || 0),
+      data_status: r.data_status || '', description_zh: r.description_zh || '', description_en: r.description_en || '',
+      hero, hero_source, design, gallery, brand_assets: brand, hero_candidates: candidates,
+      photo_count: gallery.length, design_count: design.length,
+      ad_zh, ad_en, ad: ad_zh, enabled, config_source,
+      detail_copy,
+      listing: { zh: ad_zh.headline, en: ad_en.headline, keywords_zh: CATEGORY_LABEL[slug] + ' 产地直采 实拍', keywords_en: 'Yunnan ' + slug + ' origin sourced real photos' },
+      cta: { primary: 'Inquire & Order', primary_zh: '询价下单', secondary: '加入购物车', url: '/product.html?sku=' + encodeURIComponent(sku) },
+      links: {
+        category_page: '/' + ({ 'essential-oil': 'oil' } as any)[slug] + '.html',
+        detail_page: '/product.html?sku=' + encodeURIComponent(sku),
+        shop: '/shop/?category=' + slug,
+      },
+      source: {
+        library_root: '云南精品园网站/产品资料/' + CATEGORY_LABEL[slug],
+        advertising: libraryAds.map((a: any) => a.path || ''),
+        real_photos: libraryPhotos.map((a: any) => a.path || ''),
+        product_data: '产品数据/成本与定价 · 采集原始数据',
+        sop: 'OPC运营中枢/SOP作业手册/SOP-02 产品上架',
+      },
+      material_check: { sop: 'SOP-02 产品上架', ready: missing.length === 0, checks, missing },
+      sourcing: src, compliance: sp.compliance || [],
     });
   }
   return {
-    ok: true, version: '4.9.0', platform: 'XYONG 产品设计广告位',
+    ok: true, version: '5.0.0', platform: 'XYONG 云南精品园 · 四品统一产品数据源',
     order: CATEGORY_ORDER, categories,
     total_photos: categories.reduce((s, c) => s + c.photo_count, 0),
-    channel: '资料库 / D 盘实拍 → /api/ops/photos/upload → R2 + D1 product_images → /api/photos/manifest → /api/store/ads → 商城广告位 / 品类页 / 中台设置',
-    photo_rule: 'Pages 域 /media/photos 路径统一规范化为 Worker 域，避免 SPA fallback 返回 HTML 造成破图',
+    total_designs: categories.reduce((s, c) => s + c.design_count, 0),
+    pending_materials: categories.filter(c => !c.material_check.ready).map(c => ({ slug: c.slug, missing: c.material_check.missing })),
+    channel: '资料库 / D 盘「产品广告设计 + 产品实拍照片」→ /api/ops/photos/upload → R2 + D1 product_images → /api/store/catalog → 首页 / 商城 / 品类页 / 产品详情页 / 中台统一设置',
+    photo_rule: '广告设计与实拍照片分开存放，主视觉唯一；Pages 域 /media/photos 规范化为 Worker 域避免 SPA fallback 破图',
+    sop: { detail_structure: SOP_SECTIONS.map(s => s.key), site_structure: ['首页', 'shop 四个分类页', 'Inquire & Order 询单入口'], source: 'OPC运营中枢 SOP-01 / SOP-02 / 运营 Agent' },
+  };
+}
+
+// 旧广告位接口保持兼容，但所有字段一律派生自统一 catalog，避免各页再出现另一套视觉。
+async function adsPayload(env: Env) {
+  const cat = await catalogPayload(env);
+  const categories = cat.categories.map(c => ({
+    position: c.position, slug: c.slug, sku: c.sku, name: c.name,
+    category_label: c.category_label, origin: c.origin, price_usd: c.price_usd,
+    hero: c.hero, hero_source: c.hero_source,
+    photos: [...c.design, ...c.gallery, ...c.brand_assets], photo_count: c.photo_count + c.design_count + c.brand_assets.length,
+    ad_zh: c.ad_zh, ad_en: c.ad_en, ad: c.ad, enabled: c.enabled, config_source: c.config_source,
+    gallery: c.gallery, design: c.design, hero_candidates: c.hero_candidates,
+    material_check: c.material_check, detail_copy: c.detail_copy, links: c.links,
+  }));
+  return {
+    ok: true, version: cat.version, platform: 'XYONG 产品设计广告位（统一数据源）',
+    order: cat.order, categories,
+    total_photos: categories.reduce((s, c) => s + c.photo_count, 0),
+    catalog_endpoint: '/api/store/catalog',
+    channel: cat.channel, photo_rule: cat.photo_rule,
   };
 }
 
@@ -1246,8 +1362,11 @@ export default {
 
     if (url.pathname === '/api/health') {
       const pm = await photoManifest(env);
-      return json({ ok: true, service: 'xyong-commerce-api', version: '4.9.0', catalog: 'four-categories', data_source: 'product-catalog.csv',
+      return json({ ok: true, service: 'xyong-commerce-api', version: '5.0.0', catalog: 'four-categories', data_source: 'product-catalog.csv',
         category_order: CATEGORY_ORDER, photo_channel: { total_photos: pm.total_photos, uploaded_count: pm.categories.reduce((s, c) => s + c.uploaded_count, 0), page_auto_update: true, normalized_host: MEDIA_HOST },
+        unified_catalog: { enabled: true, endpoint: '/api/store/catalog', ops_endpoint: '/api/ops/catalog', settings: '/api/ops/ads/config',
+          rule: '一个产品 = 唯一主视觉 + 实拍图集 + 产品数据 + SOP-02 详情文案；首页/商城/品类页/详情页只读此接口',
+          sop: 'OPC运营中枢 SOP-01（首页+shop四分类页+Inquire & Order）/ SOP-02（≥4实拍+1广告设计+产地故事+规格参数）' },
         ad_creatives: { enabled: true, slots: CATEGORY_ORDER.length, endpoint: '/api/store/ads', settings: '/api/ops/ads/config' },
         ...(await hygieneProof(env)), procurement: await procurementProof(env), ops_platform: await opsPlatformProof(env),
         space_source: { connected: true, space_id: SPACE_SOURCE.space_id, rev: 'b715077ee932',
@@ -1356,16 +1475,23 @@ export default {
       ).all<any>().catch(() => ({ results: [] as any[] }));
       const byProduct: Record<string, string[]> = {};
       for (const u of (uploaded.results || [])) (byProduct[String(u.product_id)] ||= []).push(String(u.image_url));
+      // 统一口径：主视觉与实拍图集一律取自 /api/store/catalog，商城不再自己拼一套
+      const uniBySlug: Record<string, any> = {};
+      for (const c of (await catalogPayload(env)).categories) uniBySlug[c.slug] = c;
       const enriched = (results || []).map((r: any) => {
         const p = bySku[String(r.sku)];
         const sp = spaceBySku[String(r.sku)];
         const base: string[] = p?.gallery ? [...p.gallery] : [];
         if (r.image_url && !base.includes(String(r.image_url))) base.unshift(String(r.image_url));
-        const gallery = cleanPhotoList([...base, ...(byProduct[String(r.id)] || [])]);
+        const ownGallery = cleanPhotoList([...base, ...(byProduct[String(r.id)] || [])]);
+        const uni = uniBySlug[String(r.category)];
+        const gallery = uni ? [...uni.gallery] : ownGallery;
+        const hero = uni?.hero || normalizePhotoUrl(r.cover_url);
         return p ? {
           ...r,
-          cover_url: normalizePhotoUrl(r.cover_url),
-          image_url: normalizePhotoUrl(r.image_url),
+          cover_url: hero,
+          image_url: hero,
+          hero_source: uni?.hero_source || '照片通道',
           name_en: p.name_en || r.name_en,
           description_en: p.description_en || r.description_en,
           origin_en: p.origin_en,
@@ -1374,12 +1500,19 @@ export default {
           sourcing: sp?.sourcing || null,
           compliance: sp?.compliance || [],
           space_assets: sp ? { photos: sp.photos, advertising: sp.advertising, source_url: SPACE_SOURCE.space_url } : null,
-        } : { ...r, cover_url: normalizePhotoUrl(r.cover_url), image_url: normalizePhotoUrl(r.image_url), gallery };
+          detail_page: uni?.links?.detail_page || '',
+          detail_copy: uni?.detail_copy || [],
+        } : { ...r, cover_url: hero, image_url: hero, gallery };
       }).sort((a: any, b: any) => catRank(String(a.category)) - catRank(String(b.category)));
-      return json({ products: enriched, currency: 'USD', data_source: 'product-catalog.csv', space_data_source: SPACE_SOURCE.space_url, category_order: CATEGORY_ORDER }, 200, origin);
+      return json({ products: enriched, currency: 'USD', data_source: 'product-catalog.csv', space_data_source: SPACE_SOURCE.space_url, category_order: CATEGORY_ORDER, unified_by: '/api/store/catalog' }, 200, origin);
     }
 
-    // 产品设计广告位（公开只读）：四品严格顺序，主视觉与图集来自真实实拍照片，取代商城灰底占位。
+    // 统一产品数据源（公开只读）：严格四品顺序，唯一主视觉 + 实拍图集 + 产品数据 + SOP-02 详情文案。
+    if (url.pathname === '/api/store/catalog' && request.method === 'GET') {
+      return json(await catalogPayload(env), 200, origin);
+    }
+
+    // 产品设计广告位（公开只读）：保持兼容，字段全部派生自统一 catalog。
     if (url.pathname === '/api/store/ads' && request.method === 'GET') {
       return json(await adsPayload(env), 200, origin);
     }
@@ -2281,24 +2414,30 @@ export default {
       return json({ok:true,message:'管理密码已更新，下次登录请使用新密码'},200,origin);
     }
 
-    // ---------- 产品设计广告位设置（中台）：只从真实实拍照片里选主视觉 ----------
+    // ---------- 产品与页面统一设置（中台）：主视觉只能从该品广告设计/实拍里选 ----------
     if (url.pathname === '/api/ops/ads' && request.method === 'GET') {
-      return json({ ...(await adsPayload(env)),
+      const cat = await catalogPayload(env);
+      return json({ ...(await adsPayload(env)), catalog: { order: cat.order, pending_materials: cat.pending_materials, sop: cat.sop },
         config_keys: CATEGORY_ORDER.map(s => 'ad_config_' + s),
-        write_channel: 'POST /api/ops/ads/config（owner）→ D1 settings → /api/store/ads → 商城 / 品类页立即生效' }, 200, origin);
+        write_channel: 'POST /api/ops/ads/config（owner）→ D1 settings → /api/store/catalog → 首页 / 商城 / 品类页 / 详情页同时生效' }, 200, origin);
+    }
+    // 中台读取统一目录（含素材校验与资料库来源）
+    if (url.pathname === '/api/ops/catalog' && request.method === 'GET') {
+      if (!await authorized(request, env)) return json({ error: 'Unauthorized' }, 401, origin);
+      return json(await catalogPayload(env), 200, origin);
     }
     if (url.pathname === '/api/ops/ads/config' && request.method === 'POST') {
       const b = await body(request);
       const slug = String(b?.slug || '').trim();
       if (CATEGORY_ORDER.indexOf(slug) < 0) return json({ error: '品类必须为四品之一：' + CATEGORY_ORDER.join(' / ') }, 400, origin);
-      const ads = await adsPayload(env);
-      const cur = ads.categories.find(c => c.slug === slug);
-      if (!cur) return json({ error: '品类广告位不存在' }, 404, origin);
+      const cat = await catalogPayload(env);
+      const cur = cat.categories.find(c => c.slug === slug);
+      if (!cur) return json({ error: '品类不存在' }, 404, origin);
       const rawCfg: any = {};
       try { const rawS = await getSetting(env, 'ad_config_' + slug); if (rawS) Object.assign(rawCfg, JSON.parse(rawS)); } catch { /* 忽略损坏配置 */ }
       const pick = (v: any, fallback: string, max: number) => String(v ?? fallback ?? '').trim().slice(0, max);
       const hero = normalizePhotoUrl(b.hero ?? rawCfg.hero ?? cur.hero);
-      if (hero && cur.photos.indexOf(hero) < 0) return json({ error: '主视觉必须是该品类已上传的实拍照片（可先在「照片 / 页面更新」上传）' }, 400, origin);
+      if (hero && cur.hero_candidates.indexOf(hero) < 0) return json({ error: '主视觉必须是该品类的产品广告设计或已上传实拍照片（可先在「照片 / 页面更新」上传）' }, 400, origin);
       const ad_zh = {
         eyebrow: pick(b.ad_zh?.eyebrow, rawCfg.ad_zh?.eyebrow ?? cur.ad_zh.eyebrow, 60),
         headline: pick(b.ad_zh?.headline, rawCfg.ad_zh?.headline ?? cur.ad_zh.headline, 60),
@@ -2316,8 +2455,8 @@ export default {
       const enabled = b.enabled === undefined ? rawCfg.enabled !== false : !!b.enabled;
       await setSetting(env, 'ad_config_' + slug, JSON.stringify({ hero, ad_zh, ad_en, enabled, updated_at: new Date().toISOString() }));
       return json({ ok: true, slug, hero, enabled, ad_zh, ad_en,
-        message: '广告位已保存，商城 /shop 与品类页刷新即生效（无需重新部署）',
-        channel: 'D1 settings → /api/store/ads → 前端广告位' }, 200, origin);
+        message: '已保存，首页 / 商城 / 品类页 / 产品详情页刷新即统一生效（无需重新部署）',
+        channel: 'D1 settings → /api/store/catalog → 全站页面统一主视觉与文案' }, 200, origin);
     }
 
     // ---------- 企业邮箱 / 表单 ----------

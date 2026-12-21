@@ -31,7 +31,7 @@ header {
 }
 .brand { font-weight: 800; letter-spacing: .07em; color: #fff; text-decoration: none; font-size: 14px; }
 .brand span { font-weight: 400; opacity: .6; font-size: 11px; margin-left: 7px; letter-spacing: .02em; }
-nav { display: flex; gap: 15px; align-items: center; font-size: 12.5px; }
+nav { display: flex; gap: 11px; align-items: center; font-size: 12px; white-space: nowrap; }
 nav a { color: #fff; text-decoration: none; opacity: .82; transition: opacity .2s; }
 nav a:hover { opacity: 1; text-decoration: underline; text-underline-offset: 4px; }
 nav button {
@@ -164,7 +164,7 @@ nav button:hover { border-color: #cbbfa4; background: #ffffff14; }
 .ad-headline { font-family: Georgia, "Songti SC", serif; font-size: 19px; line-height: 1.2; font-weight: 600; }
 .ad-subline { font-size: 10.5px; line-height: 1.45; opacity: .92; max-width: 94%; }
 .ad-tag { font-size: 9px; letter-spacing: .08em; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.4); padding: 2px 7px; border-radius: 20px; margin-top: 2px; }
-.ad-cta { margin-top: 6px; border: 1px solid rgba(255,255,255,.72); background: rgba(255,255,255,.12); color: #fff; font-size: 10px; padding: 5px 10px; border-radius: 20px; cursor: pointer; }
+.ad-cta { margin-top: 6px; border: 1px solid rgba(255,255,255,.72); background: rgba(255,255,255,.12); color: #fff; font-size: 10px; padding: 5px 10px; border-radius: 20px; cursor: pointer; display: inline-block; text-decoration: none; }
 .ad-cta:hover { background: rgba(255,255,255,.3); }
 .ad-index { position: absolute; right: 12px; top: 9px; font-family: Georgia, serif; font-size: 25px; color: rgba(255,255,255,.55); }
 /* 四品主题色，严格顺序：咖啡 → 古树茶 → 黑松露 → 植物精油 */

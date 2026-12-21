@@ -67,7 +67,7 @@ tr:hover td{background:#fafcfb}.mono{font-family:ui-monospace,Consolas,monospace
 
 <div id="app" class="hidden">
 <header>
-  <div class="brand">XYONG <em>运营控制台 v4.9.0</em></div>
+  <div class="brand">XYONG <em>运营控制台 v5.0.0</em></div>
   <span class="pill" id="rolePill">—</span>
   <span class="sp"></span>
   <span class="meta" id="healthMeta">连接中…</span>
@@ -86,7 +86,7 @@ tr:hover td{background:#fafcfb}.mono{font-family:ui-monospace,Consolas,monospace
 <script>
 const API='https://apixyong.ccwu.cc';
 const TABS=[
- ['home','运营总览'],['analytics','分析数据'],['space','资料库 / 运营配置'],['photos','照片 / 页面更新'],['ads','产品设计广告'],['orders','订单 / 发货'],['shipping','物流配送'],
+ ['home','运营总览'],['analytics','分析数据'],['space','资料库 / 运营配置'],['photos','照片 / 页面更新'],['ads','产品与页面统一设置'],['orders','订单 / 发货'],['shipping','物流配送'],
  ['support','客服工单'],['procurement','云南精品采购数据平台'],['products','商品'],['agent','Agent 审批执行'],['access','权限与审计']
 ];
 let KEY=localStorage.getItem('xyong_console_key')||'', ROLE='viewer', TAB='home', CACHE={};
@@ -231,22 +231,30 @@ VIEWS.ads=async()=>{
   let html='<div class="grid">'+
     kpi('广告位',d.categories.length,'严格四品顺序')+kpi('可用实拍照片',d.total_photos,'照片通道自动汇入')+
     kpi('页面通道','已打通','上传 / 改配置后刷新即生效')+kpi('配置存储','D1 settings','写操作进 audit_log')+'</div>'+
-   panel('照片 → 产品设计广告位 → 网页（打通的通道与设置）',
+   panel('一个产品 = 一套数据、一张主视觉（统一通道与设置）',
     '<p class="note">'+esc(d.channel)+'</p>'+
-    '<p class="note">'+esc(d.photo_rule)+'；主视觉只能从该品类已在照片通道里的真实实拍照片中选择，避免灰底占位与破图。中台保存后写入 D1 settings，商城 /shop/、品类页与公开接口 /api/store/ads 立即读到新配置，无需重新部署。</p>'+
-    '<p class="note">写接口：POST '+esc('/api/ops/ads/config')+'（owner）· 只读：GET '+esc('/api/store/ads')+' / GET '+esc('/api/ops/ads')+' · 配置键：'+esc((d.config_keys||[]).join(' / '))+'</p>'+
-    '<div class="row"><a class="btn ghost sm" href="/shop/" target="_blank">查看商城广告位 ↗</a><a class="btn ghost sm" href="/api/store/ads" target="_blank">广告位数据源 ↗</a><a class="btn ghost sm" href="/coffee" target="_blank">咖啡品类页 ↗</a></div>');
+    '<p class="note">'+esc(d.photo_rule)+'；主视觉只能从该品类「产品广告设计」或已上传实拍中选择，避免四套视觉并存。中台保存后写入 D1 settings，首页 / 商城 / 品类页 / 产品详情页与公开接口 /api/store/catalog 立即同步，无需重新部署。</p>'+
+    '<p class="note">资料库依据：OPC运营中枢 SOP-01（首页 + shop 四分类页 + Inquire &amp; Order）、SOP-02（≥4 实拍 + 1 广告设计 + 产地故事 + 规格参数，缺项列补足清单，不齐不上架）。客户导航不放运营入口。</p>'+
+    '<p class="note">写接口：POST '+esc('/api/ops/ads/config')+'（owner）· 只读：GET '+esc('/api/store/catalog')+' / GET '+esc('/api/ops/catalog')+' · 配置键：'+esc((d.config_keys||[]).join(' / '))+'</p>'+
+    '<div class="row"><a class="btn ghost sm" href="/" target="_blank">品牌首页 ↗</a><a class="btn ghost sm" href="/shop/" target="_blank">在线商城 ↗</a><a class="btn ghost sm" href="/api/store/catalog" target="_blank">统一数据源 ↗</a><a class="btn ghost sm" href="/product.html?sku=COF-NUJ-001" target="_blank">产品详情页 ↗</a></div>')+
+   panel('素材校验（SOP-02 产品上架 · 缺项不编造）',
+    '<p class="note">主视觉来源、实拍张数、素材状态均取自 /api/store/catalog；标「待补充」的字段等你上传真实资料后自动生效。</p>'+
+    table(['品类','实拍','广告设计','产地数据','规格参数','素材状态'],(d.categories||[]).map(c=>{
+      const ck=(c.material_check&&c.material_check.checks)||[];
+      const v=k=>{const x=ck.filter(y=>y.key===k)[0];return x?(x.ok?'✓ '+x.value:'✗ 待补'):'—'};
+      return [esc(c.category_label),v('real_photos'),v('advertising'),v('origin_story'),v('specs'),esc(c.hero_source||'')+' · '+((c.material_check&&c.material_check.ready)?'齐备':esc((c.material_check&&c.material_check.missing||[]).join('、')))];
+    })));
   for(const c of d.categories){
     const zh=c.ad_zh||{},en=c.ad_en||{};
     const heroBox=c.hero?'<img src="'+esc(c.hero)+'" alt="'+esc(c.name)+' 广告主视觉" style="width:132px;height:132px;object-fit:cover;border-radius:10px;border:1px solid var(--line)" onerror="this.style.display=\'none\'"/>':'<span class="note">暂无实拍照片</span>';
-    const opts=(c.photos||[]).map((u,i)=>'<option value="'+esc(u)+'" '+(u===c.hero?'selected':'')+'>'+esc(String(i+1).padStart(2,'0')+' · '+String(u).split('/').pop())+'</option>').join('');
+    const opts=(c.hero_candidates||[]).map((u,i)=>'<option value="'+esc(u)+'" '+(u===c.hero?'selected':'')+'>'+esc(String(i+1).padStart(2,'0')+' · '+String(u).split('/').pop())+'</option>').join('');
     html+=panel(String(c.position)+' · '+c.category_label+'（'+c.name+'）',
       '<div class="row" style="align-items:flex-start;gap:16px">'+heroBox+
       '<div style="flex:1;min-width:220px">'+
       '<p class="note" style="margin:0 0 6px">SKU '+esc(c.sku)+' · '+esc(c.hero_source||'')+' · '+c.photo_count+' 张实拍 · 配置来源 '+esc(c.config_source==='settings'?'中台已保存':'默认广告文案')+' · '+(c.enabled?'<span class="ok">已启用</span>':'<span class="warn">已停用</span>')+'</p>'+
-      '<label style="display:block;margin:0 0 3px;font-size:11.5px;color:var(--muted)">广告主视觉（从已上传实拍照片中选择）</label>'+
+      '<label style="display:block;margin:0 0 3px;font-size:11.5px;color:var(--muted)">全站统一主视觉（产品广告设计 / 已上传实拍，四页面同一张）</label>'+
       '<select id="ad_'+c.slug+'_hero" style="width:100%;min-width:220px">'+opts+'</select>'+
-      '<label style="display:flex;align-items:center;gap:6px;margin:8px 0 0;font-size:12px"><input type="checkbox" id="ad_'+c.slug+'_enabled" style="width:auto" '+(c.enabled?'checked':'')+'/> 启用该广告位（关闭后卡片只显示实拍图集）</label>'+
+      '<label style="display:flex;align-items:center;gap:6px;margin:8px 0 0;font-size:12px"><input type="checkbox" id="ad_'+c.slug+'_enabled" style="width:auto" '+(c.enabled?'checked':'')+'/> 启用统一文案层（关闭后卡片只显示主视觉与实拍图集）</label>'+
       '</div></div>'+
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px">'+
       '<div><h3 style="font-size:12.5px;margin:0">中文广告文案</h3>'+fld(c.slug,'eyebrow_zh',zh.eyebrow,'眉题')+fld(c.slug,'headline_zh',zh.headline,'主标题')+fld(c.slug,'subline_zh',zh.subline,'副文案')+fld(c.slug,'tag_zh',zh.tag,'角标')+fld(c.slug,'cta_zh',zh.cta,'按钮文案')+'</div>'+
@@ -282,7 +290,7 @@ VIEWS.photos=async()=>{
      '<a href="/api/photos/'+encodeURIComponent(c.sku)+'" target="_blank">清单</a>'
    ])),'顺序：云南精品咖啡 → 云南古树茶 → 云南黑松露 → 云南植物精油')+
    panel('页面自动更新通道','<p class="note">GET /api/photos/manifest（公开）· GET /api/photos/:sku · POST /api/ops/photos/upload（owner）· GET /api/ops/photos/export（owner，生成 photos.generated.json / product-photos.csv）</p>'+
-     '<p class="note">品类页由 photo-sync.js 读取清单渲染图集；商城 /shop/ 由 /api/store/ads 的产品设计广告位 + /api/store/products 的 gallery 渲染，上传后同源更新，可在「产品设计广告」页选择广告主视觉与文案。</p>'+
+     '<p class="note">上传的实拍照片自动进入 /api/store/catalog 的 gallery，成为全站统一主视觉候选；首页、商城 /shop/、品类页与产品详情页读同一份数据。在「产品与页面统一设置」里可指定主视觉与中英文案。</p>'+
      '<p class="note">照片 URL 已统一：Pages 域 /media/photos/... 会返回 HTML（破图），所有接口自动规范化为 Worker 域 '+esc('https://apixyong.ccwu.cc')+'/media/photos/...。</p>'+
      '<div class="row"><a class="btn ghost sm" href="/coffee" target="_blank">咖啡页 ↗</a><a class="btn ghost sm" href="/tea" target="_blank">古树茶页 ↗</a><a class="btn ghost sm" href="/truffle" target="_blank">黑松露页 ↗</a><a class="btn ghost sm" href="/oil" target="_blank">精油页 ↗</a><a class="btn ghost sm" href="/shop/" target="_blank">商城 ↗</a></div>')+
    panel('已上传照片',table(['SKU / 产品','图片','封面','排序'],(d.uploaded||[]).map(x=>[esc(x.product_id),'<a href="'+esc(x.image_url)+'" target="_blank">'+esc(String(x.image_url).split('/').pop())+'</a>',x.is_cover?'是':'',x.sort_order]),'暂无上传照片（当前使用站点既有 10 张真实产品照片）'));
