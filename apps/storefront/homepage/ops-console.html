@@ -36,6 +36,9 @@ tr:hover td{background:#fafcfb}.mono{font-family:ui-monospace,Consolas,monospace
 .note{color:var(--muted);font-size:12px}.err{color:var(--danger);font-size:13px}.ok{color:var(--ok);font-size:13px}
 .hidden{display:none!important}.scroll{overflow:auto;max-height:520px}
 .foot{color:var(--muted);font-size:11.5px;text-align:center;padding-top:20px}
+.forgot{margin-top:20px;border:1px solid #f3d9a8;background:#fffaf0;border-radius:10px;padding:13px 15px;font-size:12.5px;color:#6b5330}
+.forgot b{color:var(--warn)}.forgot p{margin:6px 0}.forgot ol{margin:6px 0;padding-left:19px}.forgot li{margin:4px 0}
+.forgot.flash{border-color:var(--warn);box-shadow:0 0 0 3px #fff0d6}
 .bars{display:flex;align-items:flex-end;gap:5px;height:90px;margin-top:10px}.bars div{background:var(--brand);opacity:.85;min-width:8px;flex:1;border-radius:3px 3px 0 0;position:relative}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:900px){.two{grid-template-columns:1fr}}
 .pill{font-size:11px;padding:3px 9px;border:1px solid var(--line);border-radius:14px;color:var(--muted);background:#fff}
@@ -49,12 +52,22 @@ tr:hover td{background:#fafcfb}.mono{font-family:ui-monospace,Consolas,monospace
   <input type="password" id="key" placeholder="登录密码，或 XYONG-OWNER-… 访问码" autocomplete="current-password"/>
   <div style="margin-top:18px"><button class="btn" id="doLogin" style="width:100%">登录控制台</button></div>
   <p style="margin-top:18px;font-size:12px" id="loginMsg"></p>
-  <p class="note">初始登录密码见本地交付文件《中台访问码与运营配置说明》。要改成自己的密码，打开 <a href="/setup-password">密码设置向导</a>；登录后到「权限与审计 → 登录密码」也可查看或更换，无需访问 Cloudflare D1。<br/>分级访问码（owner / agent / viewer）仍有效，用于权限分级与自动化。</p>
+  <div class="forgot" id="forgotBox">
+    <b>忘记登录密码？用 owner 访问码自助重置</b>
+    <p>密码只存在 Cloudflare D1，不写在网页与仓库里。忘记密码不需要进 Cloudflare 后台，也不需要找回旧密码：</p>
+    <ol>
+      <li>打开 <a href="/setup-password">密码设置向导</a>，在「当前凭据」填 <b>owner 访问码</b>（本地文件《中台访问码与运营配置说明》里）。</li>
+      <li>在「新登录密码」输入你自己想要的密码（≥8 位），再确认一次，点「设置并立即生效」。</li>
+      <li>点「打开运营控制台」自动登录；旧密码立即失效。</li>
+    </ol>
+    <p class="note">也可以直接把 owner 访问码粘贴到上面的输入框登录，进「权限与审计 → 登录密码」查看或更换。分级访问码 owner / agent / viewer 一直有效，用于权限分级与自动化。</p>
+  </div>
+  <p class="note" style="margin-top:14px">新密码由你本人输入，不经过 AI 对话、不进 GitHub 仓库与网页源码；写操作会记入 D1 audit_log。</p>
 </div>
 
 <div id="app" class="hidden">
 <header>
-  <div class="brand">XYONG <em>运营控制台 v4.7.0</em></div>
+  <div class="brand">XYONG <em>运营控制台 v4.8.1</em></div>
   <span class="pill" id="rolePill">—</span>
   <span class="sp"></span>
   <span class="meta" id="healthMeta">连接中…</span>
@@ -112,7 +125,10 @@ async function login(){
     $('login').classList.add('hidden');$('app').classList.remove('hidden');
     $('rolePill').textContent='角色：'+ROLE+(canWrite()?'（可下达执行）':'（只读）');
     boot();
-  }catch(e){$('loginMsg').innerHTML='<span class="err">登录失败：'+(/Unauthorized|401/i.test(e.message)?'登录密码或访问码不正确，请重新输入':esc(e.message))+'</span>'}
+  }catch(e){const bad=/Unauthorized|401/i.test(e.message);
+   $('loginMsg').innerHTML='<span class="err">登录失败：'+(bad?'登录密码或访问码不正确':esc(e.message))+'</span>'+
+    (bad?'<br/><a href="/setup-password">忘记密码？用 owner 访问码自助重置 →</a>':'');
+   if(bad)$('forgotBox').classList.add('flash')}
 }
 $('doLogin').onclick=login;$('key').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
 $('logout').onclick=()=>{localStorage.removeItem('xyong_console_key');location.reload()};

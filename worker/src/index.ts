@@ -1162,7 +1162,7 @@ export default {
 
     if (url.pathname === '/api/health') {
       const pm = await photoManifest(env);
-      return json({ ok: true, service: 'xyong-commerce-api', version: '4.8.0', catalog: 'four-categories', data_source: 'product-catalog.csv',
+      return json({ ok: true, service: 'xyong-commerce-api', version: '4.8.1', catalog: 'four-categories', data_source: 'product-catalog.csv',
         category_order: CATEGORY_ORDER, photo_channel: { total_photos: pm.total_photos, uploaded_count: pm.categories.reduce((s, c) => s + c.uploaded_count, 0), page_auto_update: true },
         ...(await hygieneProof(env)), procurement: await procurementProof(env), ops_platform: await opsPlatformProof(env),
         space_source: { connected: true, space_id: SPACE_SOURCE.space_id, rev: 'b715077ee932',
