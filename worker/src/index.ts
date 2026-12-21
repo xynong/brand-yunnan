@@ -839,6 +839,20 @@ async function ensureProcurement(env: Env) {
       )`).run();
       cols = (await tableInfo(env, 'procurement_orders')).map(c => c.name);
     }
+    // v4.8.0：线上 D1 是 0001 旧 12 列 schema，采购平台扩展字段无处落库（只塞 notes）。
+    // 在线幂等补列，让产品名称/产地/规格/状态/认证/照片等落到可见列，前端与中台可直接读。
+    const PROC_EXT_COLS: Record<string, string> = {
+      product_name: 'TEXT', category: 'TEXT', origin: 'TEXT', spec: 'TEXT',
+      procurement_status: 'TEXT', unit_cost_cny: 'TEXT', moq: 'TEXT',
+      certification: 'TEXT', photo_urls: 'TEXT', received_date: 'TEXT',
+      data_status: 'TEXT', rev: 'TEXT',
+    };
+    for (const [c, t] of Object.entries(PROC_EXT_COLS)) {
+      if (!cols.includes(c)) {
+        try { await env.DB.prepare(`ALTER TABLE procurement_orders ADD COLUMN ${c} ${t}`).run(); cols.push(c); }
+        catch { /* 列已存在 / 无 DDL 权限时跳过 */ }
+      }
+    }
     let ic = (await tableInfo(env, 'inventory_events')).map(c => c.name);
     if (!ic.length) {
       try {
@@ -897,13 +911,17 @@ async function ensureProcurement(env: Env) {
       if (cols.includes('data_status')) row.data_status = p.data_status;
       if (cols.includes('rev')) row.rev = p.rev;
 
-      const cur = await env.DB.prepare(`SELECT id,notes FROM procurement_orders WHERE po_number=?`).bind(p.po_number).first<any>();
+      const cur = await env.DB.prepare(`SELECT * FROM procurement_orders WHERE po_number=?`).bind(p.po_number).first<any>();
       if (cur) {
-        if (!String(cur.notes || '').includes(marker)) {
+        const note = String(cur.notes || '');
+        // v4.8.0：平台 API 上传的数据优先，CSV seed 不再覆盖回写；旧行扩展列为空时回填一次。
+        const apiOwned = note.includes('|API=');
+        const needsBackfill = !cur.product_name || !cur.category || !cur.data_status;
+        if (!apiOwned && (needsBackfill || !note.includes(marker))) {
           const keys = Object.keys(row).filter(k => cols.includes(k) && k !== 'id');
           await env.DB.prepare(`UPDATE procurement_orders SET ${keys.map(k => `${k}=?`).join(',')} WHERE id=?`)
             .bind(...keys.map(k => row[k]), cur.id).run();
-          console.log('[procurement-sync] updated', p.po_number, p.rev);
+          console.log('[procurement-sync] updated', p.po_number, p.rev, needsBackfill ? '(backfill columns)' : '(rev)');
         }
       } else {
         const keys = Object.keys(row).filter(k => cols.includes(k));
@@ -1144,7 +1162,7 @@ export default {
 
     if (url.pathname === '/api/health') {
       const pm = await photoManifest(env);
-      return json({ ok: true, service: 'xyong-commerce-api', version: '4.7.0', catalog: 'four-categories', data_source: 'product-catalog.csv',
+      return json({ ok: true, service: 'xyong-commerce-api', version: '4.8.0', catalog: 'four-categories', data_source: 'product-catalog.csv',
         category_order: CATEGORY_ORDER, photo_channel: { total_photos: pm.total_photos, uploaded_count: pm.categories.reduce((s, c) => s + c.uploaded_count, 0), page_auto_update: true },
         ...(await hygieneProof(env)), procurement: await procurementProof(env), ops_platform: await opsPlatformProof(env),
         space_source: { connected: true, space_id: SPACE_SOURCE.space_id, rev: 'b715077ee932',
@@ -1329,6 +1347,8 @@ export default {
         origin: r.origin || '待补充', spec: r.spec || '', procurement_status: r.procurement_status || '',
         supplier: r.supplier || '', quantity: Number(r.quantity || 0), unit: r.unit || '件',
         received_date: r.received_date || '', data_status: r.data_status || '', rev: r.rev || '',
+        unit_cost_cny: r.unit_cost_cny || '', moq: r.moq || '', certification: r.certification || '',
+        photo_urls: String(r.photo_urls || '').split('|').filter(Boolean),
       })).sort((a: any, b: any) => catRank(a.category) - catRank(b.category));
       return json({
         ok: true, platform: '云南精品采购数据平台', former_name: '云南特色产品 · 采购工作台',
@@ -2010,8 +2030,10 @@ export default {
       const inv = await env.DB.prepare(`SELECT i.product_id,p.sku,p.name,i.on_hand,i.reserved,(i.on_hand-i.reserved) AS available_qty FROM inventory i JOIN products p ON p.id=i.product_id ORDER BY p.sku`).all<any>().catch(() => ({ results: [] as any[] }));
       const images = await env.DB.prepare(`SELECT product_id,image_url,is_cover,sort_order FROM product_images ORDER BY product_id,sort_order`).all<any>().catch(() => ({ results: [] as any[] }));
       return json({
-        ok: true, currency: 'USD', data_source: 'procurement.csv',
+        ok: true, currency: 'USD', data_source: 'procurement.csv + /api/ops/procurement/upload',
         field_source: '云南精品采购数据平台 / 产品采购数据',
+        columns: (await tableInfo(env, 'procurement_orders')).map(c => c.name),
+        upload_precedence: '平台 API 上传数据优先；CSV seed 不覆盖 |API= 记录，扩展字段落可见列',
         purchase_orders: pos.results, receipts: receipts.results,
         inventory: inv.results, images: images.results,
         proof: await procurementProof(env),
@@ -2051,18 +2073,39 @@ export default {
         if (!sku || !po) { out.push({ ok: false, error: 'sku / po_number 必填' }); continue; }
         const prod = await env.DB.prepare(`SELECT id,name FROM products WHERE sku=?`).bind(sku).first<any>();
         if (!prod) { out.push({ ok: false, po_number: po, error: 'SKU 不存在：' + sku + '（四品顺序：COF-NUJ-001 / TEA-LC-001 / TRU-001-100g / SKU-1793888955283）' }); continue; }
+        // v4.8.0：读取已有采购单 + notes 明细，未提供的字段一律沿用，避免数量/成本被清零或被 CSV 覆盖。
+        const cur = await env.DB.prepare(`SELECT * FROM procurement_orders WHERE po_number=?`).bind(po).first<any>().catch(() => null);
+        let old: any = {};
+        try { const s = String(cur?.notes || ''); if (s.startsWith('{')) old = JSON.parse(s.slice(0, s.lastIndexOf('}') + 1)) || {}; } catch { /* notes 非 JSON 时忽略 */ }
+        const pick = (v: any, ...fb: any[]) => {
+          if (v !== undefined && v !== null && String(v).trim() !== '') return v;
+          for (const f of fb) if (f !== undefined && f !== null && String(f).trim() !== '') return f;
+          return '';
+        };
         let photoUrls: string[] = [];
         if (Array.isArray(r.photo_urls)) photoUrls = r.photo_urls.map((x: any) => typeof x === 'string' ? x : String(x?.imageUrl || x?.url || '')).filter(Boolean);
-        else photoUrls = String(r.photo_urls || '').split(/[|\n]/).map(s => s.trim()).filter(Boolean);
-        const quantity = Number(r.quantity ?? 0) || 0;
-        const ucUsd = Number(r.unit_cost_usd ?? 0) || 0;
+        else {
+          const inherited = pick(r.photo_urls, cur?.photo_urls, Array.isArray(old.photo_urls) ? old.photo_urls.join('|') : old.photo_urls, '');
+          photoUrls = String(inherited).split(/[|\n]/).map(s => s.trim()).filter(Boolean);
+        }
+        const quantity = Number(pick(r.quantity, cur?.quantity, old.quantity, 0)) || 0;
+        const ucUsd = Number(pick(r.unit_cost_usd, cur?.unit_cost_usd, old.unit_cost_usd, 0)) || 0;
         const detail: any = {
-          product_name: r.product_name || prod.name, category: r.category || '', origin: r.origin || '',
-          spec: r.spec || '', procurement_status: r.procurement_status || '待询价', supplier: r.supplier || '',
-          unit_cost_cny: r.unit_cost_cny ?? '', moq: r.moq || '', certification: r.certification || '',
-          note: r.note || '', photo_urls: photoUrls, quantity, unit: r.unit || '件',
-          received_date: r.received_date || '', lot_no: r.lot_no || '', unit_cost_usd: ucUsd,
-          data_status: r.data_status || '资料库采购工作台真实数据', source: 'api:/api/ops/procurement/upload',
+          product_name: pick(r.product_name, cur?.product_name, old.product_name, prod.name),
+          category: pick(r.category, cur?.category, old.category, ''),
+          origin: pick(r.origin, cur?.origin, old.origin, ''),
+          spec: pick(r.spec, cur?.spec, old.spec, ''),
+          procurement_status: pick(r.procurement_status, cur?.procurement_status, old.procurement_status, '待询价'),
+          supplier: pick(r.supplier, cur?.supplier, old.supplier, ''),
+          unit_cost_cny: pick(r.unit_cost_cny, cur?.unit_cost_cny, old.unit_cost_cny, ''),
+          moq: pick(r.moq, cur?.moq, old.moq, ''),
+          certification: pick(r.certification, cur?.certification, old.certification, ''),
+          note: pick(r.note, old.note, ''), photo_urls: photoUrls,
+          quantity, unit: pick(r.unit, cur?.unit, old.unit, '件'),
+          received_date: pick(r.received_date, cur?.received_date, old.received_date, ''),
+          lot_no: pick(r.lot_no, cur?.lot_no, old.lot_no, ''), unit_cost_usd: ucUsd,
+          data_status: pick(r.data_status, cur?.data_status, old.data_status, '资料库采购工作台真实数据'),
+          source: 'api:/api/ops/procurement/upload',
         };
         const row: any = {
           po_number: po, sku, quantity, unit: detail.unit, unit_cost_usd: ucUsd,
@@ -2074,13 +2117,34 @@ export default {
           photo_urls: photoUrls.join('|'), received_date: detail.received_date,
           data_status: detail.data_status, rev: String(r.rev || 'upload'),
         };
+        if (cols.includes('status')) row.status = detail.procurement_status; // 兼容 0001 旧 schema
         if (idCol && idCol.type.includes('TEXT')) row.id = 'po-' + po;
         const keys = Object.keys(row).filter(k => cols.includes(k));
-        const cur = await env.DB.prepare(`SELECT id FROM procurement_orders WHERE po_number=?`).bind(po).first<any>();
         if (cur) await env.DB.prepare(`UPDATE procurement_orders SET ${keys.filter(k => k !== 'id').map(k => `${k}=?`).join(',')} WHERE id=?`)
           .bind(...keys.filter(k => k !== 'id').map(k => row[k]), cur.id).run();
         else await env.DB.prepare(`INSERT OR IGNORE INTO procurement_orders (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`)
           .bind(...keys.map(k => row[k])).run();
+        // 采购数量同步「购进事件 + 库存存在数据」，与 CSV seed 同一套幂等规则
+        if (quantity > 0) {
+          const ic = (await tableInfo(env, 'inventory_events')).map(c => c.name);
+          const inv = await env.DB.prepare(`SELECT on_hand FROM inventory WHERE product_id=?`).bind(prod.id).first<any>().catch(() => null);
+          if (!inv) { try { await env.DB.prepare(`INSERT OR IGNORE INTO inventory (product_id,on_hand,reserved) VALUES (?,0,0)`).bind(prod.id).run(); } catch { /* ignore */ } }
+          if (ic.length) {
+            const ev0: any = ic.includes('reference_id')
+              ? await env.DB.prepare(`SELECT id,quantity FROM inventory_events WHERE event_type='purchase_receipt' AND reference_id=? LIMIT 1`).bind(po).first<any>().catch(() => null)
+              : await env.DB.prepare(`SELECT id,quantity FROM inventory_events WHERE event_type='purchase_receipt' AND note LIKE ? LIMIT 1`).bind(`%PO=${po}%`).first<any>().catch(() => null);
+            if (!ev0) {
+              const ev: any = { id: rid(), product_id: prod.id, event_type: 'purchase_receipt', quantity,
+                reference_type: 'procurement', note: `采购入库 ${detail.lot_no || po} | ${detail.received_date || new Date().toISOString().slice(0, 10)} | 实拍照片 ${photoUrls.length} 张 | 来源 ${detail.data_status} | PO=${po}` };
+              if (ic.includes('reference_id')) ev.reference_id = po;
+              const ek = Object.keys(ev).filter(k => ic.includes(k));
+              await env.DB.prepare(`INSERT INTO inventory_events (${ek.join(',')}) VALUES (${ek.map(() => '?').join(',')})`).bind(...ek.map(k => ev[k])).run();
+            } else if (Number(ev0.quantity) !== quantity) {
+              await env.DB.prepare(`UPDATE inventory_events SET quantity=? WHERE id=?`).bind(quantity, ev0.id).run();
+            }
+            await env.DB.prepare(`UPDATE inventory SET on_hand=? WHERE product_id=?`).bind(quantity, prod.id).run();
+          }
+        }
         // 实拍照片同步进 D1 商品图集（与 /api/ops/photos/upload 同一张表，公开清单立即生效）
         let attached = 0;
         if (picCols.length && photoUrls.length && b?.attach_photos !== false) {
@@ -2092,7 +2156,10 @@ export default {
             try { await env.DB.prepare(`INSERT OR IGNORE INTO product_images (${ik.join(',')}) VALUES (${ik.map(() => '?').join(',')})`).bind(...ik.map(k => im[k])).run(); attached++; } catch { /* 单张失败不阻塞 */ }
           }
         }
-        out.push({ ok: true, po_number: po, sku, origin: detail.origin || '待补充', photos: photoUrls.length, photos_attached: attached, product_name: detail.product_name });
+        out.push({ ok: true, po_number: po, sku, product_name: detail.product_name, category: detail.category,
+          origin: detail.origin || '待补充', spec: detail.spec, procurement_status: detail.procurement_status,
+          supplier: detail.supplier, quantity, unit_cost_usd: ucUsd, data_status: detail.data_status,
+          photos: photoUrls.length, photos_attached: attached });
       }
       await audit(env, (await resolveAccess(request, env))!, 'PROCUREMENT_UPLOAD', url.pathname, `records=${raw.length} ok=${out.filter(x => x.ok).length}`);
       return json({ ok: true, order: CATEGORY_ORDER, received: raw.length, succeeded: out.filter(x => x.ok).length,

@@ -1,4 +1,4 @@
-# 云南精品采购数据平台（v4.7.0）
+# 云南精品采购数据平台（v4.8.0）
 
 原名：**云南特色产品 · 采购工作台**。本轮统一改名为「云南精品采购数据平台」，并完成前端 / 中台 / 后端全链路打通与配置。
 
@@ -28,3 +28,17 @@
 ## 打通链路
 
 资料库 / D 盘实拍原图 → `POST /api/ops/photos/upload` → R2 + D1 `product_images` → `GET /api/store/procurement` → 前端平台页 / 中台 / 品类页 / 商城 / 运营看板。
+
+## v4.8.0 修复：上传数据落到可见列、不再被 CSV 覆盖
+
+线上 D1 `procurement_orders` 原是 0001 建表的 12 列结构，缺 `product_name / category / origin / spec / procurement_status / unit_cost_cny / moq / certification / photo_urls / received_date / data_status / rev`，上传接口只能把扩展字段塞进 `notes` JSON，前端与中台读列时全为空；且 CSV seed 依据 `|REV=` 判断幂等，会在 Worker 冷启动时把 API 上传的数据覆盖回 CSV 值，未传 `数量` 时还会被写成 0。
+
+修复内容：
+
+1. `ensureProcurement` 在线幂等 `ALTER TABLE ... ADD COLUMN` 补齐 12 个扩展列，旧行自动回填一次 CSV 明细，此后所有字段直接落在**可见列**。
+2. Seed 增加 `|API=` 所有权判定：平台 API 上传的记录优先，CSV seed 不再覆盖回写。
+3. 上传接口对未提供的字段沿用已有值（含 `quantity` / `unit_cost_usd` / 照片 URL），不再清零或丢失；同时按 CSV seed 同套幂等规则同步 `inventory_events` 购进事件与 `inventory.on_hand` 库存存在数据。
+4. `GET /api/ops/procurement` 返回 `columns` 列清单与 `upload_precedence`；`GET /api/store/procurement` 的采购单补齐 `unit_cost_cny / moq / certification / photo_urls`。
+5. 中台采购单表格按严格四品顺序展示全部可见字段，另一表保留成本 / 批次 / 原始明细（仅登录可见）。
+
+核对方式：`POST /api/ops/procurement/upload` 后立即查两个 GET 接口，`notes` 结尾应为 `|API=` 且各可见列与上传值一致；下一个请求（含冷启动）后仍不被覆盖。

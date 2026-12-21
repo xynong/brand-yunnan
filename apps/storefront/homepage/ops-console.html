@@ -295,7 +295,17 @@ VIEWS.procurement=async()=>{
     '<div class="row"><textarea id="pc_data" rows="5" placeholder="采购单号,SKU,产品名称,产品类别,产地,规格要点,采购状态,供应商,采购单价,起订量,认证情况,备注,实拍照片" style="width:100%;min-width:320px"></textarea></div>'+
     '<div class="row">'+btn('上传并更新网页',()=>window.uploadProcurement(),'sm')+btn('填入示例行',()=>window.fillExample(),'sm ghost')+btn('下载字段模板',()=>{const u=URL.createObjectURL(new Blob(['\ufeff'+tpl.csv_header+'\n'],{type:'text/csv'}));const a=document.createElement('a');a.href=u;a.download='采购数据_字段模板.csv';a.click()},'sm ghost')+btn('上传实拍照片 ↗',()=>{TAB='photos';boot()},'sm ghost')+'</div>'+
     '<p class="note">字段：'+esc((tpl.fields||[]).join(' · '))+'<br/>四品严格顺序 SKU：'+esc((tpl.sku_order||[]).join(' → '))+'</p>')+
-   panel('采购单（采购平台字段统一）',table(['采购单号','SKU','数量','单位成本','批次','状态 / 备注'],d.purchase_orders.map(x=>['<span class="mono">'+esc(x.po_number)+'</span>','<span class="mono">'+esc(x.sku)+'</span>',x.quantity,usd(x.unit_cost_usd),'<span class="mono">'+esc(x.lot_no||'')+'</span>','<span class="note">'+esc(String(x.notes||'').slice(0,120))+'</span>']),'无采购单'))+
+   panel('采购单 · 云南精品采购数据平台可见字段（严格四品顺序）',
+    table(['顺序','采购单号','SKU','产品名称','品类','产地','规格要点','采购状态','供应商','认证情况','起订量','数量','数据状态','实拍照片'],
+     d.purchase_orders.slice().sort((a,b)=>{const o=pub.order||['coffee','tea','truffle','essential-oil'];const ra=o.indexOf(a.category),rb=o.indexOf(b.category);return (ra<0?99:ra)-(rb<0?99:rb)})
+      .map((x,i)=>{const ps=String(x.photo_urls||'').split('|').filter(Boolean);return [
+       i+1,'<span class="mono">'+esc(x.po_number)+'</span>','<span class="mono">'+esc(x.sku)+'</span>',
+       esc(x.product_name||'—'),esc(x.category||'—'),esc(x.origin||'待补充'),esc(x.spec||'待补充'),
+       badge(x.procurement_status||'待补充'),esc(x.supplier||'待补充'),esc(x.certification||'待补充'),
+       esc(x.moq||'—'),x.quantity,esc(x.data_status||'—'),
+       ps.length+' 张'+(ps[0]?' <a href="'+esc(ps[0])+'" target="_blank">查看</a>':'')]}),'无采购单'),
+    '扩展字段已落 D1 可见列（v4.8.0）：'+(d.columns||[]).length+' 列 · '+esc(d.upload_precedence||''))+
+   panel('成本 / 批次 / 原始明细（中台可见，不对外）',table(['采购单号','数量','单位成本','总成本','批次','状态','原始 notes'],d.purchase_orders.map(x=>['<span class="mono">'+esc(x.po_number)+'</span>',x.quantity,usd(x.unit_cost_usd),usd(x.total_cost_usd),'<span class="mono">'+esc(x.lot_no||'')+'</span>',badge(x.status||x.procurement_status||''),'<span class="note">'+esc(String(x.notes||'').slice(0,120))+'</span>']),'无采购单'))+
    '<div class="two">'+panel('入库事件',table(['SKU/产品','事件','数量','时间'],d.receipts.map(x=>[esc(x.product_id),badge(x.event_type),x.quantity,esc(x.created_at)]),'暂无'))+
    panel('库存存在数据',table(['SKU','名称','在库','预留','可售'],d.inventory.map(x=>['<span class="mono">'+esc(x.sku)+'</span>',esc(x.name),x.on_hand,x.reserved,x.available_qty])))+'</div>'+
    panel('实拍照片凭证',table(['产品','图片','封面','排序'],d.images.map(x=>[esc(x.product_id),'<a href="'+esc(x.image_url)+'" target="_blank">'+esc(String(x.image_url).split('/').pop())+'</a>',x.is_cover?'是':'',x.sort_order]),'暂无照片'));
