@@ -39,6 +39,14 @@ type CartItem = {
   quantity: number;
 };
 
+// 产品设计广告位：/api/store/ads 提供，主视觉与图集全部来自真实实拍照片。
+type AdCopy = { eyebrow: string; headline: string; subline: string; tag: string; cta: string; enabled?: boolean };
+type AdSlot = {
+  position: number; slug: string; sku: string; name: string; category_label: string;
+  origin?: string; hero: string; hero_source?: string; photos: string[]; photo_count: number;
+  ad_zh: AdCopy; ad_en: AdCopy; enabled: boolean;
+};
+
 const messages = {
   en: {
     navHome: 'Home',
@@ -302,6 +310,73 @@ function ProductGallery({ src, photos, alt, fallback }: { src?: string; photos: 
   );
 }
 
+// 产品设计广告位：真实实拍主视觉 + 广告设计层 + 缩略图图集。
+// 照片通道里若某张图失效，自动跳到下一张可用实拍照片，不再退回灰底文字占位。
+function AdCreative({ slot, lang, fallbackSrc, photos, alt }: {
+  slot?: AdSlot; lang: Language; fallbackSrc?: string; photos: string[]; alt: string;
+}) {
+  const list = Array.from(new Set([
+    ...(slot ? [slot.hero, ...slot.photos] : []),
+    ...(fallbackSrc ? [fallbackSrc] : []),
+    ...photos,
+  ].filter(Boolean) as string[]));
+  const [active, setActive] = useState(0);
+  const [bad, setBad] = useState<string[]>([]);
+  const copy = slot ? (lang === 'en' ? slot.ad_en : slot.ad_zh) : null;
+  const current = list[active];
+  const allBad = !!list.length && list.every(u => bad.includes(u));
+  const onImgError = () => {
+    if (!current) return;
+    setBad(prev => prev.includes(current) ? prev : [...prev, current]);
+    const next = list.map((u, i) => ({ u, i })).find(x => x.u !== current && !bad.includes(x.u));
+    if (next) setActive(next.i);
+  };
+  return (
+    <div className={'ad-creative' + (slot ? ' ad-' + slot.slug : '')}>
+      {current && !allBad ? (
+        <img className="ad-visual" src={imageSrc(current)} alt={alt} onError={onImgError} />
+      ) : (
+        <span className="product-image-fallback">{alt}</span>
+      )}
+      <div className="ad-shade" />
+      {copy && slot?.enabled !== false && (
+        <div className="ad-copy">
+          <span className="ad-eyebrow">{copy.eyebrow}</span>
+          <strong className="ad-headline">{copy.headline}</strong>
+          <span className="ad-subline">{copy.subline}</span>
+          <span className="ad-tag">{copy.tag} · {list.length} 张实拍</span>
+          <button
+            type="button"
+            className="ad-cta"
+            onClick={() => setActive(i => (i + 1) % Math.max(1, list.length))}
+          >{copy.cta} →</button>
+        </div>
+      )}
+      {slot && <span className="ad-index">{String(slot.position).padStart(2, '0')}</span>}
+      {list.length > 1 && (
+        <div className="photo-strip">
+          {list.map((u, i) => (
+            <button
+              type="button"
+              key={u}
+              className={i === active ? 'active' : ''}
+              onClick={() => setActive(i)}
+              aria-label={`${alt} · 实拍 ${i + 1}`}
+            >
+              <img
+                src={imageSrc(u)}
+                alt=""
+                loading="lazy"
+                onError={(e) => { e.currentTarget.parentElement!.style.display = 'none'; }}
+              />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function initialLanguage(): Language {
   try {
     const shared = window.localStorage.getItem('xyong-lang');
@@ -344,6 +419,7 @@ function App() {
   const [lang, setLang] = useState<Language>(initialLanguage);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [ads, setAds] = useState<AdSlot[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [view, setView] = useState<DrawerView>('cart');
   const [coupon, setCoupon] = useState('');
@@ -397,6 +473,18 @@ function App() {
     }
 
     void loadProducts();
+
+    // 产品设计广告位：照片上传或中台改配置后，刷新页面即自动生效。
+    (async () => {
+      try {
+        const resp = await fetch(`${API}/api/store/ads`);
+        if (!resp.ok) return;
+        const data = await resp.json() as { categories?: AdSlot[] };
+        if (!cancelled) setAds(data.categories ?? []);
+      } catch {
+        // 广告位接口不可用时回退到商品实拍图集，页面仍可正常访问。
+      }
+    })();
 
     // 服务端购物车：用固定 session_id 恢复上次的购物车
     (async () => {
@@ -705,15 +793,26 @@ function App() {
           <div className="grid">
             {products.map(product => {
               const copy = localized(product);
+              const slot = ads.find(a => a.sku === product.sku || a.slug === product.category);
               return (
                 <article className="card" key={product.sku}>
                   <div className="image">
-                    <ProductGallery
-                      src={product.image_url}
-                      photos={copy.gallery || []}
-                      alt={copy.name}
-                      fallback={categoryName(product.category)}
-                    />
+                    {slot ? (
+                      <AdCreative
+                        slot={slot}
+                        lang={lang}
+                        fallbackSrc={product.image_url}
+                        photos={copy.gallery || []}
+                        alt={copy.name}
+                      />
+                    ) : (
+                      <ProductGallery
+                        src={product.image_url}
+                        photos={copy.gallery || []}
+                        alt={copy.name}
+                        fallback={categoryName(product.category)}
+                      />
+                    )}
                   </div>
                   <div className="card-body">
                     <div className="meta">

@@ -153,6 +153,26 @@ nav button:hover { border-color: #cbbfa4; background: #ffffff14; }
   text-align: center;
   padding: 0 12px;
 }
+/* 产品设计广告位：真实实拍主视觉 + 广告设计层（取代灰底文字占位） */
+.ad-creative { position: absolute; inset: 0; overflow: hidden; background: #e9e4da; }
+.ad-creative .ad-visual { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .5s ease; }
+.card:hover .ad-creative .ad-visual { transform: scale(1.04); }
+.ad-creative .product-image-fallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.ad-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(22,24,19,.06) 0%, rgba(22,24,19,.22) 40%, rgba(22,24,19,.78) 100%); }
+.ad-copy { position: absolute; left: 14px; right: 14px; top: 15px; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.5); }
+.ad-eyebrow { font-size: 9px; letter-spacing: .18em; text-transform: uppercase; opacity: .92; }
+.ad-headline { font-family: Georgia, "Songti SC", serif; font-size: 19px; line-height: 1.2; font-weight: 600; }
+.ad-subline { font-size: 10.5px; line-height: 1.45; opacity: .92; max-width: 94%; }
+.ad-tag { font-size: 9px; letter-spacing: .08em; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.4); padding: 2px 7px; border-radius: 20px; margin-top: 2px; }
+.ad-cta { margin-top: 6px; border: 1px solid rgba(255,255,255,.72); background: rgba(255,255,255,.12); color: #fff; font-size: 10px; padding: 5px 10px; border-radius: 20px; cursor: pointer; }
+.ad-cta:hover { background: rgba(255,255,255,.3); }
+.ad-index { position: absolute; right: 12px; top: 9px; font-family: Georgia, serif; font-size: 25px; color: rgba(255,255,255,.55); }
+/* 四品主题色，严格顺序：咖啡 → 古树茶 → 黑松露 → 植物精油 */
+.ad-coffee .ad-eyebrow { color: #f2cba6; } .ad-coffee .ad-tag { border-color: #d9a877; }
+.ad-tea .ad-eyebrow { color: #d3e6c2; } .ad-tea .ad-tag { border-color: #9fbd89; }
+.ad-truffle .ad-eyebrow { color: #ddd2ef; } .ad-truffle .ad-tag { border-color: #b6a7cd; }
+.ad-essential-oil .ad-eyebrow { color: #f4dcae; } .ad-essential-oil .ad-tag { border-color: #d9b978; }
+.ad-creative .photo-strip { z-index: 2; }
 .card-body { padding: 11px 12px 12px; display: flex; flex-direction: column; flex: 1; }
 
 /* 以下每个块都给固定行高，保证四张卡的每一项横向对齐 */
