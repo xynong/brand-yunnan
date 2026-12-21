@@ -1061,12 +1061,14 @@ const TODO_EN = 'To be supplied (SOP-02 material checklist, not fabricated)';
 // 主视觉优先「产品广告设计」；无广告设计时用实拍首图并明确列入补足清单。
 async function catalogPayload(env: Env) {
   const manifest = await photoManifest(env);
+  // D1 只取已验证存在的列；其余真实产品字段来自 db/product-catalog.csv 生成的 SEED_PRODUCTS，
+  // 避免查询引用不存在的列被 .catch 吞掉后整列数据变空（v5.0.1 修复）。
   const rows = await env.DB.prepare(
-    `SELECT p.sku,p.name,p.name_en,p.origin,p.origin_en,p.description_zh,p.description_en,
-            p.selling_points,p.unit,p.weight,p.available_qty,p.data_status,
-            c.slug AS category,ROUND(p.price_cents/100.0,2) AS price_usd
+    `SELECT p.sku,p.name,p.origin,c.slug AS category,ROUND(p.price_cents/100.0,2) AS price_usd
        FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.status='published'`
   ).all<any>().catch(() => ({ results: [] as any[] }));
+  const seedBySku: Record<string, any> = {};
+  for (const p of SEED_PRODUCTS) seedBySku[String(p.sku)] = p;
   const bySlug: Record<string, any> = {};
   for (const r of (rows.results || [])) bySlug[String(r.category || '')] = r;
   const manifestBySlug: Record<string, any> = {};
@@ -1082,8 +1084,17 @@ async function catalogPayload(env: Env) {
     const c = manifestBySlug[slug] || {};
     const r = bySlug[slug] || {};
     const sku = String(c.sku || r.sku || '');
+    const seed = seedBySku[sku] || {};
     const sp = spaceBySku[sku] || {};
     const src = sp.sourcing || {};
+    const product = {
+      name: r.name || seed.name || '', name_en: seed.name_en || '',
+      origin: r.origin || seed.origin || '', origin_en: seed.origin_en || '',
+      description_zh: seed.description || '', description_en: seed.description_en || '',
+      selling_points: seed.selling_points || '', unit: seed.unit || '', weight: seed.weight || '',
+      available_qty: Number(seed.on_hand || 0), data_status: seed.data_status || '',
+      price_usd: Number(r.price_usd || 0) || Math.round(Number(seed.price_cents || 0)) / 100,
+    };
     const def = AD_DEFAULT[slug] || AD_DEFAULT.coffee;
     const { design, gallery, brand, candidates } = splitPhotos(c.photos || []);
     let cfg: any = {}, config_source = 'default';
@@ -1098,7 +1109,7 @@ async function catalogPayload(env: Env) {
       : '资料库 · 产品实拍照片（广告设计待补）';
     const ad_zh = { ...def.zh, ...(cfg.ad_zh || {}) };
     const ad_en = { ...def.en, ...(cfg.ad_en || {}) };
-    ad_zh.headline = String(ad_zh.headline || r.name || CATEGORY_LABEL[slug]);
+    ad_zh.headline = String(ad_zh.headline || product.name || CATEGORY_LABEL[slug]);
     ad_en.headline = String(ad_en.headline || CATEGORY_LABEL[slug]);
     const enabled = cfg.enabled !== false;
     ad_zh.enabled = enabled; ad_en.enabled = enabled;
@@ -1109,27 +1120,27 @@ async function catalogPayload(env: Env) {
     const checks = [
       { key: 'real_photos', zh: '≥4 张实拍照片', en: 'At least 4 real photos', ok: gallery.length >= 4, value: gallery.length },
       { key: 'advertising', zh: '1 张产品广告设计', en: '1 advertising design', ok: design.length > 0 || libraryAds.length > 0, value: design.length || libraryAds.length },
-      { key: 'origin_story', zh: '产地故事 / 产地数据', en: 'Origin story', ok: !!String(r.origin || src.origin || '').trim(), value: String(r.origin || src.origin || '').trim() ? 1 : 0 },
+      { key: 'origin_story', zh: '产地故事 / 产地数据', en: 'Origin story', ok: !!String(product.origin || src.origin || '').trim(), value: String(product.origin || src.origin || '').trim() ? 1 : 0 },
       { key: 'specs', zh: '规格参数', en: 'Specifications', ok: !!String(src.specs || '').trim(), value: String(src.specs || '').trim() ? 1 : 0 },
     ];
     const missing = checks.filter(x => !x.ok).map(x => x.zh);
 
     // 详情页文案按 SOP-02 五段结构，内容全部取自真实产品字段，空值标「待补充」
-    const points = String(r.selling_points || '').split('|').filter(Boolean);
+    const points = String(product.selling_points || '').split('|').filter(Boolean);
     const flavour = points.find(x => /风味|Notes|Flavour/i.test(x)) || String(src.notes || '').trim();
-    const specBody = [String(src.specs || ''), [r.unit, r.weight].filter(Boolean).join(' ')].filter(Boolean).join(' ｜ ');
+    const specBody = [String(src.specs || ''), [product.unit, product.weight].filter(Boolean).join(' ')].filter(Boolean).join(' ｜ ');
     const bodiesZh: Record<string, string> = {
-      origin: String(r.origin || src.origin || '').trim() || TODO_ZH,
-      craft: String(r.description_zh || '').trim() || TODO_ZH,
+      origin: String(product.origin || src.origin || '').trim() || TODO_ZH,
+      craft: String(product.description_zh || '').trim() || TODO_ZH,
       flavor: flavour || TODO_ZH,
       spec: specBody || TODO_ZH,
       cta: 'Inquire & Order 询价下单 · 加入购物车',
     };
     const bodiesEn: Record<string, string> = {
-      origin: String(r.origin_en || '').trim() || TODO_EN,
-      craft: String(r.description_en || '').trim() || TODO_EN,
+      origin: String(product.origin_en || '').trim() || TODO_EN,
+      craft: String(product.description_en || '').trim() || TODO_EN,
       flavor: flavour || TODO_EN,
-      spec: [String(src.specs || ''), [r.unit, r.weight].filter(Boolean).join(' ')].filter(Boolean).join(' | ') || TODO_EN,
+      spec: [String(src.specs || ''), [product.unit, product.weight].filter(Boolean).join(' ')].filter(Boolean).join(' | ') || TODO_EN,
       cta: 'Inquire & Order · Add to cart',
     };
     const detail_copy = SOP_SECTIONS.map(s => ({
@@ -1137,11 +1148,11 @@ async function catalogPayload(env: Env) {
     }));
 
     categories.push({
-      position: i + 1, slug, sku, name: String(r.name || c.name || CATEGORY_LABEL[slug]),
-      name_en: String(r.name_en || sp.name_en || CATEGORY_LABEL[slug]),
-      category_label: CATEGORY_LABEL[slug], origin: r.origin || '', price_usd: Number(r.price_usd || 0),
-      currency: 'USD', unit: r.unit || '', weight: r.weight || '', available_qty: Number(r.available_qty || 0),
-      data_status: r.data_status || '', description_zh: r.description_zh || '', description_en: r.description_en || '',
+      position: i + 1, slug, sku, name: String(product.name || c.name || CATEGORY_LABEL[slug]),
+      name_en: String(product.name_en || sp.name_en || CATEGORY_LABEL[slug]),
+      category_label: CATEGORY_LABEL[slug], origin: product.origin || '', price_usd: Number(product.price_usd || 0),
+      currency: 'USD', unit: product.unit || '', weight: product.weight || '', available_qty: Number(product.available_qty || 0),
+      data_status: product.data_status || '', description_zh: product.description_zh || '', description_en: product.description_en || '',
       hero, hero_source, design, gallery, brand_assets: brand, hero_candidates: candidates,
       photo_count: gallery.length, design_count: design.length,
       ad_zh, ad_en, ad: ad_zh, enabled, config_source,
@@ -1165,7 +1176,7 @@ async function catalogPayload(env: Env) {
     });
   }
   return {
-    ok: true, version: '5.0.0', platform: 'XYONG 云南精品园 · 四品统一产品数据源',
+    ok: true, version: '5.0.1', platform: 'XYONG 云南精品园 · 四品统一产品数据源',
     order: CATEGORY_ORDER, categories,
     total_photos: categories.reduce((s, c) => s + c.photo_count, 0),
     total_designs: categories.reduce((s, c) => s + c.design_count, 0),
@@ -1362,7 +1373,7 @@ export default {
 
     if (url.pathname === '/api/health') {
       const pm = await photoManifest(env);
-      return json({ ok: true, service: 'xyong-commerce-api', version: '5.0.0', catalog: 'four-categories', data_source: 'product-catalog.csv',
+      return json({ ok: true, service: 'xyong-commerce-api', version: '5.0.1', catalog: 'four-categories', data_source: 'product-catalog.csv',
         category_order: CATEGORY_ORDER, photo_channel: { total_photos: pm.total_photos, uploaded_count: pm.categories.reduce((s, c) => s + c.uploaded_count, 0), page_auto_update: true, normalized_host: MEDIA_HOST },
         unified_catalog: { enabled: true, endpoint: '/api/store/catalog', ops_endpoint: '/api/ops/catalog', settings: '/api/ops/ads/config',
           rule: '一个产品 = 唯一主视觉 + 实拍图集 + 产品数据 + SOP-02 详情文案；首页/商城/品类页/详情页只读此接口',
