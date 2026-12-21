@@ -485,7 +485,7 @@ function App() {
             <div><span>实拍照片 / PHOTOS</span><strong>{procurement?.proof?.catalog_photos ?? '—'}</strong></div>
           </section>
           <section className="panel">
-            <div className="panel-head"><h2>采购入库台账</h2><span className="muted">字段与「云南特色产品 · 采购工作台」一致 · 数据源 db/procurement.csv</span></div>
+            <div className="panel-head"><h2>采购入库台账</h2><span className="muted">字段与「云南精品采购数据平台」一致 · 数据源 db/procurement.csv</span></div>
             <p className="muted">古树茶与精油的产地、供应商、单价等待补字段保持空白不编造；照片与入库数量为真实站点素材，已写入后端 D1。</p>
             <div className="tablewrap">
               <table className="ops">

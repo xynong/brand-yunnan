@@ -1,6 +1,6 @@
 // 自动生成，请勿手改。改 db/procurement.csv 后运行：
 //   python scripts/sync-procurement.py --generate && git push
-// 字段与资料库「云南特色产品 · 采购工作台」产品采购数据表一致。
+// 字段与资料库「云南精品采购数据平台」产品采购数据表一致。
 export type ProcurementLine = {
   po_number: string; sku: string; product_name: string; category: string;
   origin: string; spec: string; procurement_status: string; supplier: string;

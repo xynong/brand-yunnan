@@ -37,7 +37,9 @@ const STATIC_FILES = [
   // 公开只读运营看板（真实业务数据，随 Git 集成自动部署）
   'operations.html',
   // 所有者自行设置登录密码的向导（不含任何凭据，noindex）
-  'setup-password.html'
+  'setup-password.html',
+  // 云南精品采购数据平台（前端只读视图，数据源 /api/store/procurement）
+  'procurement.html'
 ];
 
 if (existsSync(home)) {

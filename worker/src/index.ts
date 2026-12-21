@@ -18,7 +18,7 @@ import { FIELD_PAGE_HTML } from './field_page';
 import { SEED_PRODUCTS, FOUR_CATEGORIES } from './catalog.generated';
 import { SPACE_SOURCE } from './space.generated';
 // 采购明细唯一数据源：由 db/procurement.csv 生成（scripts/sync-procurement.py --generate）
-// 字段口径与资料库「云南特色产品 · 采购工作台」的产品采购数据表一致。
+// 字段口径与资料库「云南精品采购数据平台」的产品采购数据表一致。
 import { PROCUREMENT_LINES } from './procurement.generated';
 
 export interface Env {
@@ -482,6 +482,28 @@ async function shippingQuote(env: Env, country: string, weightKg: number, subtot
 }
 
 async function body(request: Request) { try { return await request.json<any>(); } catch { return null; } }
+
+// 采购工作台 CSV 文本 → 记录数组（支持引号内逗号、BOM、CRLF）。
+function parseProcurementCsv(text: string): any[] {
+  const lines = String(text).replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) return [];
+  const cells = (line: string) => {
+    const out: string[] = []; let cur = '', q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+      else if (ch === ',' && !q) { out.push(cur); cur = ''; }
+      else cur += ch;
+    }
+    out.push(cur); return out;
+  };
+  const head = cells(lines[0]).map(s => s.trim());
+  return lines.slice(1).map(l => {
+    const v = cells(l); const o: any = {};
+    head.forEach((h, i) => { if (h) o[h] = (v[i] ?? '').trim(); });
+    return o;
+  });
+}
 
 const rid = () => crypto.randomUUID();
 
@@ -1122,7 +1144,7 @@ export default {
 
     if (url.pathname === '/api/health') {
       const pm = await photoManifest(env);
-      return json({ ok: true, service: 'xyong-commerce-api', version: '4.5.0', catalog: 'four-categories', data_source: 'product-catalog.csv',
+      return json({ ok: true, service: 'xyong-commerce-api', version: '4.7.0', catalog: 'four-categories', data_source: 'product-catalog.csv',
         category_order: CATEGORY_ORDER, photo_channel: { total_photos: pm.total_photos, uploaded_count: pm.categories.reduce((s, c) => s + c.uploaded_count, 0), page_auto_update: true },
         ...(await hygieneProof(env)), procurement: await procurementProof(env), ops_platform: await opsPlatformProof(env),
         space_source: { connected: true, space_id: SPACE_SOURCE.space_id, rev: 'b715077ee932',
@@ -1284,6 +1306,35 @@ export default {
         procurement: a.procurement, support: a.support, agent: a.agent,
         space: { source: SPACE_SOURCE.source, space_url: SPACE_SOURCE.space_url, stats: SPACE_SOURCE.stats },
         channel: 'D1 真实业务表 → /api/store/operations → 运营看板页',
+      }, 200, origin);
+    }
+    // 公开只读「云南精品采购数据平台」数据源：四品严格顺序 + 采购单 + 资料库实拍照片 + 库存存在数据。
+    // 不暴露成本、客户 PII 与访问码；写操作一律走 /api/ops/procurement/upload 且需 owner。
+    if (url.pathname === '/api/store/procurement' && request.method === 'GET') {
+      const pos = await env.DB.prepare(`SELECT * FROM procurement_orders`).all<any>().catch(() => ({ results: [] as any[] }));
+      const imgs = await env.DB.prepare(`SELECT p.sku,c.slug AS category,i.image_url,i.is_cover,i.sort_order FROM product_images i JOIN products p ON p.id=i.product_id LEFT JOIN categories c ON c.id=p.category_id ORDER BY i.sort_order`).all<any>().catch(() => ({ results: [] as any[] }));
+      const inv = await env.DB.prepare(`SELECT p.sku,c.slug AS category,i.on_hand,i.reserved FROM inventory i JOIN products p ON p.id=i.product_id LEFT JOIN categories c ON c.id=p.category_id`).all<any>().catch(() => ({ results: [] as any[] }));
+      const photos: any[] = imgs.results || [];
+      const categories = CATEGORY_ORDER.map(c => {
+        const cp = photos.filter((x: any) => x.category === c);
+        return {
+          category: c, sku: (cp[0] || {}).sku || '', photo_count: cp.length,
+          cover: (cp.find((x: any) => x.is_cover) || cp[0] || {}).image_url || '',
+          photos: cp.map((x: any) => x.image_url),
+          on_hand: (inv.results || []).filter((x: any) => x.category === c).reduce((s: number, x: any) => s + Number(x.on_hand || 0), 0),
+        };
+      });
+      const orders = (pos.results || []).map((r: any) => ({
+        po_number: r.po_number, sku: r.sku, product_name: r.product_name || '', category: r.category || '',
+        origin: r.origin || '待补充', spec: r.spec || '', procurement_status: r.procurement_status || '',
+        supplier: r.supplier || '', quantity: Number(r.quantity || 0), unit: r.unit || '件',
+        received_date: r.received_date || '', data_status: r.data_status || '', rev: r.rev || '',
+      })).sort((a: any, b: any) => catRank(a.category) - catRank(b.category));
+      return json({
+        ok: true, platform: '云南精品采购数据平台', former_name: '云南特色产品 · 采购工作台',
+        order: CATEGORY_ORDER, categories, purchase_orders: orders,
+        total_photos: photos.length, total_orders: orders.length,
+        channel: '资料库 / D 盘实拍 → /api/ops/photos/upload → R2 + product_images → /api/store/procurement → 前端平台页',
       }, 200, origin);
     }
     // 中台同源资料库视图（走统一权限网关，viewer 可读）
@@ -1960,11 +2011,100 @@ export default {
       const images = await env.DB.prepare(`SELECT product_id,image_url,is_cover,sort_order FROM product_images ORDER BY product_id,sort_order`).all<any>().catch(() => ({ results: [] as any[] }));
       return json({
         ok: true, currency: 'USD', data_source: 'procurement.csv',
-        field_source: '云南特色产品 · 采购工作台 / 产品采购数据',
+        field_source: '云南精品采购数据平台 / 产品采购数据',
         purchase_orders: pos.results, receipts: receipts.results,
         inventory: inv.results, images: images.results,
         proof: await procurementProof(env),
       }, 200, origin);
+    }
+
+    // 采购数据上传（owner）：解决「云南精品采购数据平台」不能上传采购数据与照片的问题。
+    // 支持：单条对象 / { records:[...] } / { csv: "<CSV 文本>" } / 资料库表格导出的中文键名。
+    // 一次完成：采购单落库 → 实拍照片进 D1 图集 → 可选入库事件与库存存在数据 → 审计日志。
+    if (url.pathname === '/api/ops/procurement/upload' && request.method === 'POST') {
+      const b = await body(request);
+      let raw: any[] = [];
+      if (Array.isArray(b?.records)) raw = b.records;
+      else if (Array.isArray(b)) raw = b;
+      else if (b?.record) raw = [b.record];
+      else if (typeof b?.csv === 'string' && b.csv.trim()) raw = parseProcurementCsv(String(b.csv));
+      else if (b?.po_number || b?.sku) raw = [b];
+      if (!raw.length) return json({ error: 'records / record / csv 必填', hint: '可粘贴采购工作台数据或 CSV 文本' }, 400, origin);
+      await ensureProcurement(env);
+      const cols = (await tableInfo(env, 'procurement_orders')).map(c => c.name);
+      const idCol = (await tableInfo(env, 'procurement_orders')).find(c => c.name === 'id');
+      const picCols = (await tableInfo(env, 'product_images')).map(c => c.name);
+      const out: any[] = [];
+      const FIELD_MAP: Record<string, string> = {
+        '产品名称': 'product_name', '产品类别': 'category', '产地': 'origin', '规格要点': 'spec',
+        '采购状态': 'procurement_status', '供应商': 'supplier', '采购单价': 'unit_cost_cny',
+        '起订量': 'moq', '认证情况': 'certification', '备注': 'note', '实拍照片': 'photo_urls',
+        '采购单号': 'po_number', 'SKU': 'sku', '数量': 'quantity', '单位': 'unit',
+        '单位成本USD': 'unit_cost_usd', '批次': 'lot_no', '到货日期': 'received_date',
+        '数据状态': 'data_status', '版本': 'rev',
+      };
+      for (const r0 of raw.slice(0, 100)) {
+        const r: any = {};
+        for (const [k, v] of Object.entries(r0 || {})) r[FIELD_MAP[k] || k] = v;
+        const sku = String(r.sku || '').trim();
+        const po = String(r.po_number || '').trim();
+        if (!sku || !po) { out.push({ ok: false, error: 'sku / po_number 必填' }); continue; }
+        const prod = await env.DB.prepare(`SELECT id,name FROM products WHERE sku=?`).bind(sku).first<any>();
+        if (!prod) { out.push({ ok: false, po_number: po, error: 'SKU 不存在：' + sku + '（四品顺序：COF-NUJ-001 / TEA-LC-001 / TRU-001-100g / SKU-1793888955283）' }); continue; }
+        let photoUrls: string[] = [];
+        if (Array.isArray(r.photo_urls)) photoUrls = r.photo_urls.map((x: any) => typeof x === 'string' ? x : String(x?.imageUrl || x?.url || '')).filter(Boolean);
+        else photoUrls = String(r.photo_urls || '').split(/[|\n]/).map(s => s.trim()).filter(Boolean);
+        const quantity = Number(r.quantity ?? 0) || 0;
+        const ucUsd = Number(r.unit_cost_usd ?? 0) || 0;
+        const detail: any = {
+          product_name: r.product_name || prod.name, category: r.category || '', origin: r.origin || '',
+          spec: r.spec || '', procurement_status: r.procurement_status || '待询价', supplier: r.supplier || '',
+          unit_cost_cny: r.unit_cost_cny ?? '', moq: r.moq || '', certification: r.certification || '',
+          note: r.note || '', photo_urls: photoUrls, quantity, unit: r.unit || '件',
+          received_date: r.received_date || '', lot_no: r.lot_no || '', unit_cost_usd: ucUsd,
+          data_status: r.data_status || '资料库采购工作台真实数据', source: 'api:/api/ops/procurement/upload',
+        };
+        const row: any = {
+          po_number: po, sku, quantity, unit: detail.unit, unit_cost_usd: ucUsd,
+          total_cost_usd: Math.round(ucUsd * quantity * 100) / 100,
+          lot_no: detail.lot_no, notes: JSON.stringify(detail) + '|API=' + String(r.rev || 'upload'),
+          product_name: detail.product_name, category: detail.category, origin: detail.origin,
+          spec: detail.spec, procurement_status: detail.procurement_status, supplier: detail.supplier,
+          unit_cost_cny: String(detail.unit_cost_cny), moq: detail.moq, certification: detail.certification,
+          photo_urls: photoUrls.join('|'), received_date: detail.received_date,
+          data_status: detail.data_status, rev: String(r.rev || 'upload'),
+        };
+        if (idCol && idCol.type.includes('TEXT')) row.id = 'po-' + po;
+        const keys = Object.keys(row).filter(k => cols.includes(k));
+        const cur = await env.DB.prepare(`SELECT id FROM procurement_orders WHERE po_number=?`).bind(po).first<any>();
+        if (cur) await env.DB.prepare(`UPDATE procurement_orders SET ${keys.filter(k => k !== 'id').map(k => `${k}=?`).join(',')} WHERE id=?`)
+          .bind(...keys.filter(k => k !== 'id').map(k => row[k]), cur.id).run();
+        else await env.DB.prepare(`INSERT OR IGNORE INTO procurement_orders (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`)
+          .bind(...keys.map(k => row[k])).run();
+        // 实拍照片同步进 D1 商品图集（与 /api/ops/photos/upload 同一张表，公开清单立即生效）
+        let attached = 0;
+        if (picCols.length && photoUrls.length && b?.attach_photos !== false) {
+          for (let i = 0; i < photoUrls.length; i++) {
+            const im: any = { product_id: prod.id, image_url: photoUrls[i], is_cover: i === 0 ? 1 : 0, sort_order: 100 + i };
+            if (picCols.includes('object_key')) im.object_key = `procurement/${po}/${i}`;
+            if (picCols.includes('image_type')) im.image_type = 'procurement';
+            const ik = Object.keys(im).filter(k => picCols.includes(k));
+            try { await env.DB.prepare(`INSERT OR IGNORE INTO product_images (${ik.join(',')}) VALUES (${ik.map(() => '?').join(',')})`).bind(...ik.map(k => im[k])).run(); attached++; } catch { /* 单张失败不阻塞 */ }
+          }
+        }
+        out.push({ ok: true, po_number: po, sku, origin: detail.origin || '待补充', photos: photoUrls.length, photos_attached: attached, product_name: detail.product_name });
+      }
+      await audit(env, (await resolveAccess(request, env))!, 'PROCUREMENT_UPLOAD', url.pathname, `records=${raw.length} ok=${out.filter(x => x.ok).length}`);
+      return json({ ok: true, order: CATEGORY_ORDER, received: raw.length, succeeded: out.filter(x => x.ok).length,
+        results: out, channel: '采购工作台数据 → D1 procurement_orders → /api/ops/procurement 与 product_images → 品类页 / 商城 / 运营看板',
+        field_policy: '产地等商务字段原样落库，空值不编造，标注「待补充」' }, 201, origin);
+    }
+    if (url.pathname === '/api/ops/procurement/template' && request.method === 'GET') {
+      return json({ ok: true, order: CATEGORY_ORDER,
+        fields: ['采购单号', 'SKU', '产品名称', '产品类别', '产地', '规格要点', '采购状态', '供应商', '采购单价', '起订量', '认证情况', '备注', '实拍照片'],
+        csv_header: '采购单号,SKU,产品名称,产品类别,产地,规格要点,采购状态,供应商,采购单价,起订量,认证情况,备注,实拍照片',
+        photo_rule: '实拍照片填图片 URL，多张用 | 分隔；也可先 POST /api/ops/photos/upload 再带 URL 回来',
+        sku_order: ['COF-NUJ-001', 'TEA-LC-001', 'TRU-001-100g', 'SKU-1793888955283'] }, 200, origin);
     }
 
     // 密钥管理：查看当前管理密码 / 自助更换（写入 D1 settings，优先于部署密钥）。

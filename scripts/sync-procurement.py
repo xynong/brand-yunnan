@@ -1,6 +1,6 @@
 """采购明细数据驱动（唯一数据源：db/procurement.csv）
 
-字段口径与资料库「云南特色产品 · 采购工作台」的产品采购数据表一致：
+字段口径与资料库「云南精品采购数据平台」的产品采购数据表一致：
   产品名称 / 产品类别 / 产地 / 规格要点 / 采购状态 / 供应商 /
   采购单价(¥) / 起订量 / 认证情况 / 备注 / 实拍照片
 后端扩展：采购单号 / SKU / 入库数量 / 入库单位 / 入库日期 / 批次号 /
@@ -134,7 +134,7 @@ def generate(rows: list[dict]) -> int:
     ts = (
         "// 自动生成，请勿手改。改 db/procurement.csv 后运行：\n"
         "//   python scripts/sync-procurement.py --generate && git push\n"
-        "// 字段与资料库「云南特色产品 · 采购工作台」产品采购数据表一致。\n"
+        "// 字段与资料库「云南精品采购数据平台」产品采购数据表一致。\n"
         "export type ProcurementLine = {\n"
         "  po_number: string; sku: string; product_name: string; category: string;\n"
         "  origin: string; spec: string; procurement_status: string; supplier: string;\n"
