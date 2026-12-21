@@ -2,6 +2,10 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://xyong.ccwu.cc/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
   <url><loc>https://xyong.ccwu.cc/shop/</loc><changefreq>daily</changefreq><priority>0.9</priority></url>
+  <url><loc>https://xyong.ccwu.cc/product.html?sku=COF-NUJ-001</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://xyong.ccwu.cc/product.html?sku=TEA-LC-001</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://xyong.ccwu.cc/product.html?sku=TRU-001-100g</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://xyong.ccwu.cc/product.html?sku=SKU-1793888955283</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
   <url><loc>https://xyong.ccwu.cc/coffee</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://xyong.ccwu.cc/tea</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://xyong.ccwu.cc/truffle</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
