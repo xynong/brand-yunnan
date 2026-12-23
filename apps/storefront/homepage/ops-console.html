@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
+  <meta name="referrer" content="no-referrer">
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>XYONG 运营控制台 · 数据驱动运营</title>
@@ -51,7 +52,8 @@ tr:hover td{background:#fafcfb}.mono{font-family:ui-monospace,Consolas,monospace
   <label>登录密码 / 访问码</label>
   <input type="password" id="key" placeholder="登录密码，或 XYONG-OWNER-… 访问码" autocomplete="current-password"/>
   <div style="margin-top:18px"><button class="btn" id="doLogin" style="width:100%">登录控制台</button></div>
-  <p style="margin-top:18px;font-size:12px" id="loginMsg"></p>
+  <div style="margin-top:10px"><a href="/setup-password" style="display:block;text-align:center;padding:9px;border:1px solid #f3d9a8;background:#fffaf0;color:#b45309;border-radius:8px;font-size:13px;font-weight:600">忘记密码？用 owner 访问码自助重置 →</a></div>
+  <p style="margin-top:14px;font-size:12px" id="loginMsg"></p>
   <div class="forgot" id="forgotBox">
     <b>忘记登录密码？用 owner 访问码自助重置</b>
     <p>密码只存在 Cloudflare D1，不写在网页与仓库里。忘记密码不需要进 Cloudflare 后台，也不需要找回旧密码：</p>
@@ -67,6 +69,7 @@ tr:hover td{background:#fafcfb}.mono{font-family:ui-monospace,Consolas,monospace
 
 <div id="app" class="hidden">
 <header>
+  <meta name="referrer" content="no-referrer">
   <div class="brand">XYONG <em>运营控制台 v5.0.1</em></div>
   <span class="pill" id="rolePill">—</span>
   <span class="sp"></span>
@@ -118,7 +121,9 @@ function btn(label,fn,cls){const id='b'+Math.random().toString(36).slice(2,9);wi
 
 async function login(){
   KEY=$('key').value.trim();
-  if(!KEY){$('loginMsg').innerHTML='<span class="err">请输入访问码</span>';return}
+  if(!KEY){$('loginMsg').innerHTML='<span class="err">请输入登录密码或访问码</span>';return}
+  const btn=$('doLogin');btn.disabled=true;btn.textContent='登录中…';
+  $('loginMsg').innerHTML='';
   try{
     const d=await api('/api/ops/diagnostics');ROLE=d.role||'viewer';
     localStorage.setItem('xyong_console_key',KEY);
@@ -126,9 +131,10 @@ async function login(){
     $('rolePill').textContent='角色：'+ROLE+(canWrite()?'（可下达执行）':'（只读）');
     boot();
   }catch(e){const bad=/Unauthorized|401/i.test(e.message);
-   $('loginMsg').innerHTML='<span class="err">登录失败：'+(bad?'登录密码或访问码不正确':esc(e.message))+'</span>'+
-    (bad?'<br/><a href="/setup-password">忘记密码？用 owner 访问码自助重置 →</a>':'');
+   $('loginMsg').innerHTML='<span class="err">✗ 登录失败：'+(bad?'登录密码或访问码不正确（请检查是否输错，或先用 owner 访问码重置密码）':esc(e.message))+'</span>'+
+    (bad?'<br/><a href="/setup-password"><b>点此用 owner 访问码自助重置新密码 →</b></a>':'');
    if(bad)$('forgotBox').classList.add('flash')}
+  finally{btn.disabled=false;btn.textContent='登录控制台'}
 }
 $('doLogin').onclick=login;$('key').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
 $('logout').onclick=()=>{localStorage.removeItem('xyong_console_key');location.reload()};

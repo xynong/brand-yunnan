@@ -282,6 +282,7 @@ function ProductImage({ src, alt, fallback }: { src?: string; alt: string; fallb
       src={resolvedSrc}
       alt={alt}
       loading="lazy"
+      referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
     />
   );
@@ -304,7 +305,7 @@ function ProductGallery({ src, photos, alt, fallback }: { src?: string; photos: 
               onClick={() => setActive(i)}
               aria-label={`${alt} · photo ${i + 1}`}
             >
-              <img src={imageSrc(u)} alt="" loading="lazy" />
+              <img src={imageSrc(u)} alt="" loading="lazy" referrerPolicy="no-referrer" />
             </button>
           ))}
         </div>
@@ -337,7 +338,7 @@ function AdCreative({ slot, lang, fallbackSrc, photos, alt }: {
   return (
     <div className={'ad-creative' + (slot ? ' ad-' + slot.slug : '')}>
       {current && !allBad ? (
-        <img className="ad-visual" src={imageSrc(current)} alt={alt} onError={onImgError} />
+        <img className="ad-visual" src={imageSrc(current)} alt={alt} referrerPolicy="no-referrer" onError={onImgError} />
       ) : (
         <span className="product-image-fallback">{alt}</span>
       )}
@@ -366,6 +367,7 @@ function AdCreative({ slot, lang, fallbackSrc, photos, alt }: {
                 src={imageSrc(u)}
                 alt=""
                 loading="lazy"
+                referrerPolicy="no-referrer"
                 onError={(e) => { e.currentTarget.parentElement!.style.display = 'none'; }}
               />
             </button>
