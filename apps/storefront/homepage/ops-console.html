@@ -195,7 +195,7 @@ VIEWS.analytics=async()=>{
     panel('库存与单位毛利',table(['SKU','品类','在库','预留','可售','单位毛利'],(a.inventory||[]).map(x=>['<span class="mono">'+esc(x.sku)+'</span>',esc(x.category),x.on_hand,x.reserved,x.available_qty,usd(x.unit_margin_usd)])))+
     panel('支付 / 发货 / 状态',(table(['支付状态','笔数','金额'],(a.payments_by_status||[]).map(x=>[badge(x.status),x.count,usd(x.amount_usd)]))+
       table(['发货状态','笔数'],(a.shipments_by_status||[]).map(x=>[badge(x.status),x.count]))+
-      table(['订单状态','笔数','金额'],(a.orders_by_status||[]).map(x=>[badge(x.status),x.count,usd(x.revenue_usd)])))+
+      table(['订单状态','笔数','金额'],(a.orders_by_status||[]).map(x=>[badge(x.status),x.count,usd(x.revenue_usd)]))))+
    '</div>'+
    panel('低库存预警',table(['SKU','可售'],(a.low_stock||[]).map(x=>['<span class="mono">'+esc(x.sku)+'</span>',x.available_qty]),'无低库存 SKU'))+
    panel('数据来源', '<p class="note">'+esc((a.source_tables||[]).join(' · '))+'</p><p class="note">生成时间 '+esc(a.generated_at)+' · 全部为 D1 真实业务表聚合，无占位数值。</p>'+
