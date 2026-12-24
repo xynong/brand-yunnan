@@ -79,6 +79,24 @@
   .msg{margin-top:12px;font-size:13px;min-height:20px}
   .msg .ok{color:var(--brand);font-weight:600}.msg .err{color:var(--red);font-weight:600}
   .tag{display:inline-block;background:var(--soft);color:var(--brand);border-radius:6px;padding:1px 7px;font-size:11.5px;font-weight:600}
+  .pool{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin:14px 0}
+  .pitem{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;display:flex;flex-direction:column}
+  .pitem .pimg{height:150px;background:var(--soft);display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--muted);font-size:12px}
+  .pitem .pimg img{width:100%;height:100%;object-fit:contain}
+  .pitem .pinfo{padding:10px 12px;display:flex;flex-direction:column;gap:7px;font-size:12.5px}
+  .pitem .pname{font-weight:600;word-break:break-all;line-height:1.4}
+  .pitem .psize{color:var(--muted);font-size:11.5px}
+  .pitem select{width:100%;padding:6px 8px;font-size:12px}
+  .pitem .pst{font-size:11.5px;min-height:16px;word-break:break-all}
+  .pitem .pst.ok{color:var(--brand);font-weight:600}
+  .pitem .pst.err{color:var(--red);font-weight:600}
+  .pitem .pst.wait{color:var(--amber)}
+  .plabel{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);cursor:pointer}
+  .plabel input{width:auto}
+  .prow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .uploadbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  .prog{font-size:12.5px;color:var(--muted)}
+  .cardfoot .btn{margin-top:8px}
   footer{margin-top:34px;color:var(--muted);font-size:12px;border-top:1px solid var(--line);padding-top:16px}
   @media(max-width:640px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.wrap{padding:16px 12px 50px}.panel{padding:14px}}
 </style>
@@ -144,6 +162,31 @@
   <div class="tablewrap" id="orderWrap" hidden><table id="orders"><thead></thead><tbody></tbody></table></div>
 
   <h2 class="sec">四品采购数据（严格顺序）</h2>
+  <section class="panel" id="photoLab">
+    <h2>实拍照片 · 一次导入多张 → 分别选择照片上传并制作网页</h2>
+    <p class="hint" id="photoHint">严格四品顺序：COF-NUJ-001 → TEA-LC-001 → TRU-001-100g → OIL-001。可一次选择多张本地实拍照片（或粘贴多张照片 URL）进入待导入池，再为每张分别选择品类，单独上传或一键全部上传；勾选「设为主视觉并更新网页」即把该照片设为该品类全站统一主视觉。</p>
+    <div id="photoLock" class="note" style="margin-bottom:0">照片导入与网页制作属写操作，请先在上方「产品采购数据 · 多种方式采集与导入」用 owner 凭据解锁；解锁后此处自动开放。</div>
+    <div id="photoWork" hidden>
+      <div class="row">
+        <label class="btn ghost" for="photoFiles" style="cursor:pointer">① 一次选择多张本地实拍照片</label>
+        <input type="file" id="photoFiles" multiple accept="image/jpeg,image/png,image/webp,image/avif,image/gif" hidden>
+        <button class="btn sm ghost" id="photoUrlBtn">② 粘贴多张照片 URL</button>
+        <span class="hint" style="margin:0">单张 ≤ 8MB；一次最多 20 张；支持 jpg / png / webp / avif / gif</span>
+      </div>
+      <div id="photoUrlBox" hidden style="margin-top:10px">
+        <textarea id="photoUrls" style="min-height:80px" placeholder="一行一个图片 URL，或用 | 分隔&#10;https://apixyong.ccwu.cc/media/photos/.../a.jpg&#10;https://apixyong.ccwu.cc/media/photos/.../b.jpg"></textarea>
+        <div class="row" style="margin-top:8px"><button class="btn sm" id="photoUrlAdd">加入待导入照片池</button><button class="btn sm gray" id="photoUrlCancel">收起</button></div>
+      </div>
+      <div class="pool" id="photoPool"></div>
+      <div class="uploadbar">
+        <button class="btn" id="photoUploadAll">全部上传并更新网页</button>
+        <button class="btn sm ghost" id="photoPoolClear">清空待导入</button>
+        <span class="prog" id="photoProg"></span>
+      </div>
+      <div class="msg" id="photoMsg"></div>
+      <p class="hint" style="margin:10px 0 0">上传链路：本地文件 / 照片 URL → <span class="mono">POST /api/ops/photos/upload</span>（R2 私有存储 + D1 <span class="mono">product_images</span>）→ <span class="mono">/api/photos/manifest</span> → <span class="mono">/api/store/catalog</span> → 首页 / 商城 / 品类页 / 产品详情页即时更新，无需重新部署；勾选主视觉同步写 <span class="mono">ad_config_&lt;品类&gt;</span>。</p>
+    </div>
+  </section>
   <div class="grid" id="grid"></div>
 
   <footer>XYONG · 云南精品采购数据平台 · 数据源 <span id="channel">—</span></footer>
@@ -156,6 +199,8 @@
   var SKUORDER=['COF-NUJ-001','TEA-LC-001','TRU-001-100g','OIL-001'];
   var D=null, KEY=localStorage.getItem('xyong_console_key')||'', ROLE='viewer', MODE='table';
   var COLS=[], SKUOPT=[], CATOPT=[];
+  // 待导入照片池：一次导入多张，再分别选择品类上传并制作网页
+  var POOL=[], POOLID=0, DEFCAT=SKUORDER[0], DEFCAT_FORCE=false, BUSY=false;
   function $(id){return document.getElementById(id)}
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function rank(c){var i=ORDER.indexOf(c);return i<0?99:i}
@@ -163,7 +208,9 @@
   function todo(v){var s=String(v==null?'':v).trim();return (!s||/待补充|待确认|待询价/i.test(s))}
   function show(v){var s=String(v==null?'':v).trim();return todo(s)?'<span style="color:var(--amber)">待补充</span>':esc(s)}
   function msg(t,good){$('uploadMsg').innerHTML='<span class="'+(good?'ok':'err')+'">'+esc(t)+'</span>'}
+  function pmsg(t,good){$('photoMsg').innerHTML='<span class="'+(good?'ok':'err')+'">'+esc(t)+'</span>'}
   function hdr(){return {'Authorization':'Bearer '+KEY,'Content-Type':'application/json'}}
+  function catName(sku){var i=SKUORDER.indexOf(sku);return i<0?sku:LABEL[ORDER[i]]}
   function cellVal(r,k){
     var v=r[k];
     if(k==='sku') return '<span class="mono">'+esc(v||'—')+'</span>';
@@ -227,9 +274,116 @@
           '<dt>在库单位</dt><dd>'+(c.on_hand||0)+'</dd>'+
         '</dl></div>'+
         (thumbs.length?'<div class="thumbs">'+thumbs.join('')+'</div>':'')+
-        '<div class="cardfoot">采购单：'+esc(o.po_number||'—')+' · 数量 '+esc(o.quantity||0)+' '+esc(o.unit||'件')+'</div>'+
+        '<div class="cardfoot">采购单：'+esc(o.po_number||'—')+' · 数量 '+esc(o.quantity||0)+' '+esc(o.unit||'件')+
+        '<button class="btn sm ghost" data-import="'+esc(c.sku||SKUORDER[i])+'">＋ 为这品一次导入多张实拍照片</button></div>'+
       '</div>';
     }).join('');
+    $('grid').querySelectorAll('[data-import]').forEach(function(b){b.onclick=function(){
+      DEFCAT=b.dataset.import||SKUORDER[0];DEFCAT_FORCE=true;
+      if(ROLE!=='owner'){pmsg('请先在上方用 owner 凭据解锁，再导入照片',false);$('collect').scrollIntoView({behavior:'smooth',block:'start'});return}
+      $('photoLab').scrollIntoView({behavior:'smooth',block:'start'});
+      pmsg('已选中「'+catName(DEFCAT)+'」，新导入的照片默认归到这一品，可在照片池里分别改',true);
+      $('photoFiles').click();
+    }});
+  }
+  // ===== 实拍照片：一次导入多张 → 分别选择照片上传并制作网页 =====
+  function syncPhotoLab(){
+    var on=ROLE==='owner';
+    $('photoWork').hidden=!on;$('photoLock').hidden=on;
+    if(on&&!$('photoHint').dataset.done){$('photoHint').innerHTML='<span class="tag">owner 已解锁</span> '+$('photoHint').innerHTML;$('photoHint').dataset.done='1'}
+  }
+  function findP(id){return POOL.filter(function(p){return p.id===id})[0]}
+  function renderPool(){
+    if(!POOL.length){$('photoPool').innerHTML='<div class="state" style="grid-column:1/-1;padding:18px">待导入照片池为空。点上方「一次选择多张本地实拍照片」或「粘贴多张照片 URL」，也可在下方四品卡片点「为这品一次导入多张实拍照片」。</div>';return}
+    $('photoPool').innerHTML=POOL.map(function(p){
+      var opts=SKUORDER.map(function(s,i){return '<option value="'+esc(s)+'"'+(p.cat===s?' selected':'')+'>第 '+(i+1)+' 品 · '+esc(LABEL[ORDER[i]])+'（'+esc(s)+'）</option>'}).join('');
+      return '<div class="pitem" data-p="'+p.id+'">'+
+        '<div class="pimg">'+(p.src?'<img src="'+esc(p.src)+'" alt="'+esc(p.name)+'" loading="lazy">':'预览不可用')+'</div>'+
+        '<div class="pinfo">'+
+          '<div class="pname">'+esc(p.name)+'</div>'+
+          '<div class="psize">'+esc(p.size)+(p.kind==='url'?' · 照片 URL 导入':' · 本地文件')+'</div>'+
+          '<select data-role="cat">'+opts+'</select>'+
+          '<label class="plabel"><input type="checkbox" data-role="hero"'+(p.hero?' checked':'')+'> 设为主视觉并更新网页</label>'+
+          '<div class="prow"><button class="btn sm" data-up="'+p.id+'">上传并制作网页</button><button class="btn sm gray" data-rm="'+p.id+'">移除</button></div>'+
+          '<div class="pst '+(p.status||'wait')+'">'+esc(p.text||'待上传')+'</div>'+
+        '</div></div>';
+    }).join('');
+    $('photoPool').querySelectorAll('[data-role="cat"]').forEach(function(s){s.onchange=function(){var p=findP(Number(this.closest('.pitem').dataset.p));if(p){p.cat=this.value;if(p.status==='wait')p.text='待上传 · 目标 '+catName(p.cat);renderPool()}}});
+    $('photoPool').querySelectorAll('[data-role="hero"]').forEach(function(c){c.onchange=function(){var p=findP(Number(this.closest('.pitem').dataset.p));if(p)p.hero=this.checked}});
+    $('photoPool').querySelectorAll('[data-up]').forEach(function(b){b.onclick=function(){uploadPhotos([Number(b.dataset.up)])}});
+    $('photoPool').querySelectorAll('[data-rm]').forEach(function(b){b.onclick=function(){POOL=POOL.filter(function(p){return p.id!==Number(b.dataset.rm)});renderPool()}});
+  }
+  function addPool(o){
+    if(POOL.length>=20){pmsg('一次最多 20 张，请先上传或清空照片池',false);return false}
+    o.id=++POOLID;o.cat=DEFCAT_FORCE?DEFCAT:SKUORDER[POOL.length%4];o.hero=false;o.status='wait';
+    o.text='待上传 · 目标 '+catName(o.cat);
+    POOL.push(o);return true;
+  }
+  function importFiles(files){
+    var arr=Array.prototype.slice.call(files||[]).filter(function(f){return /^image\/(jpeg|png|webp|avif|gif)$/.test(f.type||'')});
+    if(!arr.length){pmsg('✗ 未选择有效图片文件（支持 jpg / png / webp / avif / gif）',false);return}
+    var left=arr.length,added=0;
+    function finish(){DEFCAT_FORCE=false;renderPool();pmsg('✓ 已一次导入 '+added+' 张实拍照片；默认按四品顺序轮流分配，可分别改品类后上传并制作网页',added>0)}
+    arr.forEach(function(f){
+      if(f.size>8*1024*1024){if(--left===0)finish();return}
+      var r=new FileReader();
+      r.onload=function(){var data=String(r.result);
+        if(addPool({kind:'file',name:f.name,size:(f.size/1024).toFixed(0)+' KB',src:data,b64:data.split(',')[1],ct:f.type||'image/jpeg'}))added++;
+        if(--left===0)finish()};
+      r.onerror=function(){if(--left===0)finish()};
+      r.readAsDataURL(f);
+    });
+  }
+  function importUrls(){
+    var t=$('photoUrls').value.trim();
+    if(!t){pmsg('✗ 请粘贴照片 URL',false);return}
+    var us=t.split(/[|\n\r]+/).map(function(s){return s.trim()}).filter(function(s){return /^https?:\/\//i.test(s)&&!/\.html?($|\?)/i.test(s)});
+    if(!us.length){pmsg('✗ 未解析出有效的 http(s) 图片 URL',false);return}
+    var n=0;
+    us.forEach(function(u){var nm=decodeURIComponent(u.split('?')[0].split('/').pop()||'photo').slice(0,60);
+      if(addPool({kind:'url',name:nm,size:'URL',src:u,url:u}))n++});
+    $('photoUrls').value='';$('photoUrlBox').hidden=true;renderPool();
+    pmsg('✓ 已一次导入 '+n+' 张照片 URL，请分别选择品类后上传并制作网页',n>0);
+  }
+  function payloadOf(p){
+    var o={sku:p.cat,filename:p.name,set_hero:!!p.hero};
+    if(p.kind==='file'){o.b64=p.b64;o.content_type=p.ct}else{o.url=p.url}
+    return o;
+  }
+  function uploadPhotos(ids){
+    if(BUSY){pmsg('正在上传，请稍候…',false);return}
+    if(ROLE!=='owner'){pmsg('✗ 请先在上方用 owner 凭据解锁',false);return}
+    var list=(ids&&ids.length?POOL.filter(function(p){return ids.indexOf(p.id)>=0}):POOL.filter(function(p){return p.status!=='ok'}));
+    if(!list.length){pmsg('没有待上传的照片',false);return}
+    BUSY=true;$('photoUploadAll').disabled=true;
+    list.forEach(function(p){p.status='wait';p.text='上传中…'});renderPool();
+    var batches=[];for(var i=0;i<list.length;i+=4)batches.push(list.slice(i,i+4));
+    var done=0;
+    function step(k){
+      if(k>=batches.length){finish();return}
+      var batch=batches[k];
+      $('photoProg').textContent='正在上传 '+(done+1)+'–'+Math.min(done+batch.length,list.length)+' / '+list.length+' 张…';
+      fetch(API+'/api/ops/photos/upload',{method:'POST',headers:hdr(),body:JSON.stringify({photos:batch.map(payloadOf)})})
+        .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d}})})
+        .then(function(x){
+          if(!x.ok)throw new Error(x.d.error||'HTTP 失败');
+          var rs=x.d.results||[];
+          batch.forEach(function(p,i){var r=rs[i]||{};
+            if(r.ok){p.status='ok';p.url=r.url||p.url;
+              p.text='✓ 已上传并更新网页'+(r.hero_set?'（主视觉已更新）':(r.set_hero&&r.hero_error?'（主视觉未设：'+r.hero_error+'）':''))+(r.duplicate?'（图集已有该照片）':'');}
+            else{p.status='err';p.text='✗ '+(r.error||'上传失败')}});
+          done+=batch.length;step(k+1);
+        })
+        .catch(function(e){batch.forEach(function(p){p.status='err';p.text='✗ '+e.message});done+=batch.length;step(k+1)});
+    }
+    function finish(){
+      BUSY=false;$('photoUploadAll').disabled=false;renderPool();
+      var ok=list.filter(function(p){return p.status==='ok'}).length;
+      $('photoProg').textContent='完成 '+ok+'/'+list.length+' 张';
+      pmsg('✓ '+ok+'/'+list.length+' 张照片已上传，图集与全站页面即时更新'+(ok<list.length?'；失败项见照片池状态':''),ok>0);
+      load();
+    }
+    step(0);
   }
   function entryCols(){return COLS.filter(function(c){return c.key!=='data_status'})}
   function renderEntryHead(){
@@ -329,7 +483,7 @@
         localStorage.setItem('xyong_console_key',KEY);
         $('lockBox').hidden=true;$('workBox').hidden=false;
         $('collectHint').innerHTML='<span class="tag">owner 已解锁</span> 可采集导入、审查删除不合规记录；'+esc($('collectHint').textContent);
-        msg('✓ owner 已解锁采集与导入',true);renderOrders();
+        msg('✓ owner 已解锁采集与导入',true);renderOrders();syncPhotoLab();
       })
       .catch(function(e){msg('✗ 解锁失败：'+e.message)});
   }
@@ -377,6 +531,13 @@
     msg('已填入示例 JSON 数组，请改成真实数据再上传',true);
   };
   $('uploadBtn').onclick=upload;
+  $('photoFiles').onchange=function(){importFiles(this.files);this.value=''};
+  $('photoUrlBtn').onclick=function(){$('photoUrlBox').hidden=!$('photoUrlBox').hidden};
+  $('photoUrlCancel').onclick=function(){$('photoUrlBox').hidden=true};
+  $('photoUrlAdd').onclick=importUrls;
+  $('photoUploadAll').onclick=function(){uploadPhotos()};
+  $('photoPoolClear').onclick=function(){POOL=[];renderPool();$('photoProg').textContent='';pmsg('已清空待导入照片池',true)};
+  renderPool();syncPhotoLab();
   // 已保存凭据时自动尝试解锁（不改变只读页面结构）
   if(KEY){$('ownerKey').value=KEY;unlock()}
   load();

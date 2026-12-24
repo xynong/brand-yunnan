@@ -289,12 +289,15 @@ VIEWS.ads=async()=>{
 VIEWS.photos=async()=>{
   const [d,m]=await Promise.all([api('/api/ops/photos'),api('/api/photos/manifest')]);
   window.uploadPhoto=async()=>{
-    const f=$('ph_file').files[0];if(!f){msg('✗ 请先选择照片');return}
-    if(f.size>8*1024*1024){msg('✗ 单张照片最大 8MB');return}
-    msg('照片上传中…');
-    const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(f)});
-    const x=await call('/api/ops/photos/upload','POST',{sku:$('ph_sku').value,filename:f.name,content_type:f.type||'image/jpeg',b64,set_cover:$('ph_cover').checked});
-    if(x){msg('✓ 已上传 '+x.url+'，刷新品类页 / 商城即自动更新',true);render()}
+    const fs=Array.from($('ph_file').files||[]);if(!fs.length){msg('✗ 请先选择照片');return}
+    if(fs.some(f=>f.size>8*1024*1024)){msg('✗ 单张照片最大 8MB');return}
+    if(fs.length>20){msg('✗ 一次最多 20 张');return}
+    msg('照片上传中（'+fs.length+' 张）…');
+    const readB64=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(f)});
+    const photos=[];
+    for(const f of fs) photos.push({sku:$('ph_sku').value,filename:f.name,content_type:f.type||'image/jpeg',b64:await readB64(f),set_cover:$('ph_cover').checked&&photos.length===0});
+    const x=await call('/api/ops/photos/upload','POST',{photos});
+    if(x){msg('✓ 已一次上传 '+x.succeeded+'/'+x.received+' 张，品类页 / 商城图集与页面即时更新',true);render()}
   };
   window.exportPhotos=async()=>{try{const x=await api('/api/ops/photos/export');msg('✓ 已生成网页数据源：photos.generated.json / product-photos.csv（'+x.manifest.total_photos+' 张）',true);
     const u=URL.createObjectURL(new Blob([x.generated_json],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='photos.generated.json';a.click();
@@ -305,8 +308,9 @@ VIEWS.photos=async()=>{
    panel('照片上传 → 自动生成 / 更新网页',
     '<p class="note">选择四品之一并上传实拍照片：写入 R2 私有存储与 D1 商品图集 → 公开清单 /api/photos/manifest 立即生效 → 品类页与商城刷新后自动显示新图。不需要改页面代码、不需要重新部署。</p>'+
     '<div class="row"><select id="ph_sku" style="min-width:230px">'+d.categories.map(c=>'<option value="'+esc(c.sku)+'">'+esc(c.name)+' ('+esc(c.sku)+')</option>').join('')+'</select>'+
-    '<input type="file" id="ph_file" accept="image/*" style="min-width:230px"/><label style="width:auto;margin:0"><input type="checkbox" id="ph_cover" style="width:auto"/> 设为主图</label>'+
-    btn('上传并更新页面',()=>window.uploadPhoto(),'sm')+btn('导出网页数据源',()=>window.exportPhotos(),'sm ghost')+'</div>')+
+    '<input type="file" id="ph_file" accept="image/*" multiple style="min-width:230px"/><label style="width:auto;margin:0"><input type="checkbox" id="ph_cover" style="width:auto"/> 首张设为主图</label>'+
+    btn('一次上传多张并更新页面',()=>window.uploadPhoto(),'sm')+btn('导出网页数据源',()=>window.exportPhotos(),'sm ghost')+'</div>'+
+    '<p class="note">可一次选择多张实拍照片（≤20 张，单张 ≤8MB）；逐张分别上传并指定品类、单张设主视觉请到 <a href="/procurement" target="_blank">云南精品采购数据平台 → 四品采购数据（严格顺序）</a>。</p>')+
    panel('四品严格顺序与图集',table(['顺序','品类','SKU','主图','照片数','CSV 既有','新上传','图集链接'],d.categories.map((c,i)=>[
      String(i+1),esc(c.name),'<span class="mono">'+esc(c.sku)+'</span>','<a href="'+esc(c.cover)+'" target="_blank">'+esc(String(c.cover).split('/').pop())+'</a>',c.photo_count,c.csv_photos,c.uploaded_count,
      '<a href="/api/photos/'+encodeURIComponent(c.sku)+'" target="_blank">清单</a>'

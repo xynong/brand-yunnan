@@ -2673,14 +2673,22 @@ export default {
           }
         }
         // 实拍照片同步进 D1 商品图集（与 /api/ops/photos/upload 同一张表，公开清单立即生效）
+        // v6.5：同一商品同一 URL 只入一次，避免重复导入采购单造成 D1 记录堆积。
         let attached = 0;
         if (picCols.length && photoUrls.length && b?.attach_photos !== false) {
           for (let i = 0; i < photoUrls.length; i++) {
-            const im: any = { product_id: prod.id, image_url: photoUrls[i], is_cover: i === 0 ? 1 : 0, sort_order: 100 + i };
-            if (picCols.includes('object_key')) im.object_key = `procurement/${po}/${i}`;
-            if (picCols.includes('image_type')) im.image_type = 'procurement';
-            const ik = Object.keys(im).filter(k => picCols.includes(k));
-            try { await env.DB.prepare(`INSERT OR IGNORE INTO product_images (${ik.join(',')}) VALUES (${ik.map(() => '?').join(',')})`).bind(...ik.map(k => im[k])).run(); attached++; } catch { /* 单张失败不阻塞 */ }
+            const u = normalizePhotoUrl(photoUrls[i]);
+            if (!u) continue;
+            try {
+              const dup = await env.DB.prepare(`SELECT id FROM product_images WHERE product_id=? AND image_url=? LIMIT 1`).bind(prod.id, u).first<any>();
+              if (dup) continue;
+              const im: any = { product_id: prod.id, image_url: u, is_cover: i === 0 ? 1 : 0, sort_order: 100 + i };
+              if (picCols.includes('object_key')) im.object_key = `procurement/${po}/${i}`;
+              if (picCols.includes('image_type')) im.image_type = 'procurement';
+              const ik = Object.keys(im).filter(k => picCols.includes(k));
+              await env.DB.prepare(`INSERT OR IGNORE INTO product_images (${ik.join(',')}) VALUES (${ik.map(() => '?').join(',')})`).bind(...ik.map(k => im[k])).run();
+              attached++;
+            } catch { /* 单张失败不阻塞 */ }
           }
         }
         // v6.0：真实采购字段同步进 product_fields（页面动态字段源），空值/待补标 pending 不展示，不编造
@@ -2963,40 +2971,91 @@ export default {
     }
 
     // ================= 照片上传 → 自动生成网页通道（owner） =================
+    // v6.5：一次导入多张（photos 数组）+ 分别选择照片上传并制作网页（set_hero）。
+    // 兼容原有单张 { sku, b64, filename } 调用；规范 SKU（OIL-001）自动映射到线上历史 SKU。
     if (url.pathname === '/api/ops/photos/upload' && request.method === 'POST') {
       const b = await body(request);
-      const sku = String(b?.sku || '').trim();
-      const b64 = String(b?.b64 || '');
-      if (!sku || !b64) return json({ error: 'sku / b64 required' }, 400, origin);
-      const prod = await env.DB.prepare(`SELECT id FROM products WHERE sku=?`).bind(sku).first<any>();
-      if (!prod) return json({ error: 'SKU 不存在：' + sku }, 404, origin);
-      let bytes: Uint8Array;
-      try { bytes = Uint8Array.from(atob(b64), ch => ch.charCodeAt(0)); } catch { return json({ error: 'base64 无效' }, 400, origin); }
-      if (bytes.length > 8 * 1024 * 1024) return json({ error: '单张照片最大 8MB' }, 413, origin);
-      const ct = /^image\/(jpeg|png|webp|avif|gif)$/.test(String(b?.content_type || '')) ? String(b.content_type) : 'image/jpeg';
-      const ext = ct.split('/')[1].replace('jpeg', 'jpg');
-      const safe = String(b?.filename || 'photo').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60);
-      const key = `photos/${sku.replace(/[^a-zA-Z0-9_-]/g, '_')}/${Date.now()}-${safe}.${ext}`;
-      await env.ASSETS.put(key, bytes, { httpMetadata: { contentType: ct } });
-      const photoUrl = `https://apixyong.ccwu.cc/media/${key}`;
-      const cols = (await tableInfo(env, 'product_images')).map(c => c.name);
+      const items: any[] = Array.isArray(b?.photos) ? b.photos : (b && (b.b64 || b.url) ? [b] : []);
+      if (!items.length) return json({ error: 'photos / b64 required' }, 400, origin);
+      const picCols = (await tableInfo(env, 'product_images')).map(c => c.name);
       const idCol = (await tableInfo(env, 'product_images')).find(c => c.name === 'id');
-      const row: any = {
-        product_id: prod.id, object_key: key, image_url: photoUrl, image_type: ct,
-        sort_order: Number(b?.sort_order ?? 99), is_cover: b?.set_cover ? 1 : 0,
-      };
-      if (idCol && idCol.type.includes('TEXT')) row.id = rid();
-      const keys = Object.keys(row).filter(k => cols.includes(k));
-      await env.DB.prepare(`INSERT OR IGNORE INTO product_images (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`)
-        .bind(...keys.map(k => row[k])).run();
-      if (b?.set_cover) await env.DB.prepare(`UPDATE products SET cover_url=? WHERE id=?`).bind(photoUrl, prod.id).run();
+      const acc = await resolveAccess(request, env);
+      const results: any[] = [];
+      for (let idx = 0; idx < Math.min(items.length, 20); idx++) {
+        const it = items[idx] || {};
+        try {
+          const sku = normSku(it.sku);
+          if (!sku) throw new Error('sku required');
+          const prod = await env.DB.prepare(`SELECT id FROM products WHERE sku=?`).bind(sku).first<any>();
+          if (!prod) throw new Error('SKU 不存在：' + showSku(sku) + '（四品顺序：' + SKU_ORDER.join(' / ') + '）');
+          let photoUrl = normalizePhotoUrl(it.url);
+          let key = '';
+          if (it.b64) {
+            let bytes: Uint8Array;
+            try { bytes = Uint8Array.from(atob(String(it.b64)), ch => ch.charCodeAt(0)); } catch { throw new Error('base64 无效'); }
+            if (bytes.length > 8 * 1024 * 1024) throw new Error('单张照片最大 8MB');
+            const ct = /^image\/(jpeg|png|webp|avif|gif)$/.test(String(it.content_type || '')) ? String(it.content_type) : 'image/jpeg';
+            const ext = ct.split('/')[1].replace('jpeg', 'jpg');
+            const safe = String(it.filename || 'photo').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60);
+            // 加序号与随机串：一次导入多张时避免同毫秒 key 冲突导致 R2 对象互相覆盖
+            key = `photos/${sku.replace(/[^a-zA-Z0-9_-]/g, '_')}/${Date.now()}-${idx}-${crypto.randomUUID().slice(0, 8)}-${safe}.${ext}`;
+            await env.ASSETS.put(key, bytes, { httpMetadata: { contentType: ct } });
+            photoUrl = `${MEDIA_HOST}/media/${key}`;
+          }
+          if (!photoUrl) throw new Error('url / b64 required');
+          // 同一商品同一 URL 只入一次图集，避免重复导入造成 D1 记录堆积（页面清单仍去重）
+          const dup = await env.DB.prepare(`SELECT id FROM product_images WHERE product_id=? AND image_url=? LIMIT 1`)
+            .bind(prod.id, photoUrl).first<any>().catch(() => null);
+          if (!dup) {
+            const row: any = {
+              product_id: prod.id, object_key: key || String(photoUrl.split('/media/')[1] || ''),
+              image_url: photoUrl, image_type: String(it.content_type || 'procurement'),
+              sort_order: Number(it.sort_order ?? (100 + idx)), is_cover: it.set_cover ? 1 : 0,
+            };
+            if (idCol && idCol.type.includes('TEXT')) row.id = rid();
+            const keys = Object.keys(row).filter(k => picCols.includes(k));
+            await env.DB.prepare(`INSERT OR IGNORE INTO product_images (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`)
+              .bind(...keys.map(k => row[k])).run();
+          }
+          if (it.set_cover) await env.DB.prepare(`UPDATE products SET cover_url=? WHERE id=?`).bind(photoUrl, prod.id).run();
+          // 「制作网页」：把这张照片设为该品类全站统一主视觉（首页 / 商城 / 品类页 / 详情页同读 catalog）
+          let hero_set = false, hero_error = '';
+          if (it.set_hero) {
+            const cat = await catalogPayload(env);
+            const cur = cat.categories.find(c => c.sku === sku);
+            const slug = String(cur?.slug || '');
+            if (!cur || !slug) hero_error = '品类不存在';
+            else if (cur.hero_candidates.indexOf(photoUrl) < 0) hero_error = '主视觉必须是该品类已上传实拍照片或广告设计';
+            else {
+              let cfg: any = {};
+              try { const raw = await getSetting(env, 'ad_config_' + slug); if (raw) cfg = JSON.parse(raw); } catch { /* 损坏配置忽略 */ }
+              cfg.hero = photoUrl; cfg.updated_at = new Date().toISOString();
+              await setSetting(env, 'ad_config_' + slug, JSON.stringify(cfg));
+              hero_set = true;
+              await audit(env, acc!, 'PHOTO_SET_HERO', url.pathname, `${slug} hero=${photoUrl}`);
+            }
+          }
+          results.push({ ok: true, sku: showSku(sku), filename: String(it.filename || ''),
+            url: photoUrl, key, set_cover: !!it.set_cover, set_hero: !!it.set_hero,
+            hero_set, hero_error, duplicate: !!dup });
+        } catch (e) {
+          results.push({ ok: false, sku: showSku(it.sku), filename: String(it.filename || ''),
+            error: e instanceof Error ? e.message : String(e) });
+        }
+      }
       const m = await photoManifest(env);
-      const c = m.categories.find(x => x.sku === sku);
+      const photo_counts: Record<string, number> = {};
+      for (const c of m.categories) photo_counts[showSku(c.sku)] = c.photo_count;
+      await audit(env, acc!, 'PHOTO_UPLOAD', url.pathname, `items=${results.length} ok=${results.filter(x => x.ok).length}`);
+      const first = results.find(x => x.ok);
+      const firstCat = m.categories.find(c => showSku(c.sku) === first?.sku);
       return json({
-        ok: true, sku, key, url: photoUrl, content_type: ct,
-        photo_count: c?.photo_count, category: c?.slug,
-        page_channel: 'GET /api/photos/manifest → 品类页 / 商城图集自动更新',
-        order: CATEGORY_ORDER,
+        ok: true, received: results.length, succeeded: results.filter(x => x.ok).length,
+        results, photo_counts, order: CATEGORY_ORDER, sku_order: SKU_ORDER,
+        // 兼容中台原有单张上传调用（读取顶层 url / photo_count / category）
+        ...(first ? { url: first.url, sku: first.sku, key: first.key,
+          photo_count: firstCat?.photo_count, category: firstCat?.slug } : {}),
+        page_channel: '本地文件/照片 URL → R2 + D1 product_images → /api/photos/manifest → /api/store/catalog → 首页 / 商城 / 品类页 / 产品详情页即时更新；set_hero 同步统一主视觉',
       }, 201, origin);
     }
     if (url.pathname === '/api/ops/photos' && request.method === 'GET') {
