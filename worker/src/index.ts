@@ -445,6 +445,65 @@ async function ensureOpsPlatform(env: Env) {
   }
 }
 
+// ================= 产品动态字段表（v6.0）：让采购数据真正增减页面字段 =================
+// 一行 = 一个 SKU 的一个展示字段。owner 在中台增/删/改字段及合规审查后，
+// /api/store/catalog 的 display_fields 立即变化，前端按字段数组动态渲染，不再写死字段。
+let fieldsSeeded = false;
+const TODO_MARK = /待补充|待确认|PLACEHOLDER|待上传|待询价|pending|to be supplied/i;
+const META_POINTS = /^(真实采购数据|真实广告素材|PLACEHOLDER_ALL|采购数据待补充|实拍照片可用|产地溯源|美食灵感|Culinary Inspiration)$/i;
+const FIELD_RULES: Array<[RegExp, string, string, string]> = [
+  [/杯测|cupping/i, '杯测分', 'Cupping score', 'quality'],
+  [/含水率|moisture/i, '含水率', 'Moisture', 'quality'],
+  [/瑕疵率|defect/i, '瑕疵率', 'Defect rate', 'quality'],
+  [/有机|认证|certif|375OP|CNCA|检测/i, '合规认证', 'Certification', 'compliance'],
+  [/风味|Notes|Flavour|坚果/i, '风味', 'Flavour notes', 'quality'],
+  [/铁皮卡|Typica|品种|古树|大叶种|Varietal/i, '品种', 'Varietal', 'origin'],
+  [/水洗|日晒|浅烘|工艺|Washed|Natural|Roast/i, '工艺', 'Process', 'quality'],
+  [/目$|screen/i, '筛网目数', 'Screen size', 'spec'],
+  [/冷链|当季|野生|自然生长|严选|采收|Harvest/i, '采收与储运', 'Harvest & handling', 'quality'],
+];
+function fieldMeta(point: string): { label_zh: string; label_en: string; group: string } {
+  for (const [re, zh, en, g] of FIELD_RULES) if (re.test(point)) return { label_zh: zh, label_en: en, group: g };
+  return { label_zh: '产品要点', label_en: 'Highlight', group: 'spec' };
+}
+async function ensureFields(env: Env) {
+  if (fieldsSeeded) return;
+  fieldsSeeded = true;
+  try {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS product_fields (
+      id TEXT PRIMARY KEY, sku TEXT NOT NULL, field_key TEXT NOT NULL,
+      label_zh TEXT NOT NULL, label_en TEXT NOT NULL,
+      value_zh TEXT NOT NULL DEFAULT '', value_en TEXT NOT NULL DEFAULT '',
+      group_name TEXT NOT NULL DEFAULT 'spec', sort_order INTEGER NOT NULL DEFAULT 0,
+      visible INTEGER NOT NULL DEFAULT 1, compliance TEXT NOT NULL DEFAULT 'approved',
+      source TEXT NOT NULL DEFAULT 'seed', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(sku, field_key)
+    )`).run();
+    const n = Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM product_fields`).first<any>())?.n || 0);
+    if (n) return; // 已有字段（含中台增改删）时绝不覆盖
+    let order = 0;
+    const add = async (sku: string, key: string, zh: string, en: string, vz: string, ve: string, group: string, ok: boolean) => {
+      order++;
+      await env.DB.prepare(`INSERT OR IGNORE INTO product_fields (id,sku,field_key,label_zh,label_en,value_zh,value_en,group_name,sort_order,visible,compliance,source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .bind(rid(), sku, key, zh, en, vz, ve, group, order, ok ? 1 : 0, ok ? 'approved' : 'pending', 'seed').run();
+    };
+    for (const p of SEED_PRODUCTS) {
+      const originOk = !!String(p.origin || '').trim() && !TODO_MARK.test(String(p.origin || ''));
+      await add(p.sku, 'origin', '产地', 'Origin', p.origin || '', p.origin_en || '', 'origin', originOk);
+      const spec = [p.unit, p.weight].filter(Boolean).join(' ');
+      await add(p.sku, 'spec', '规格', 'Specification', spec, spec, 'spec', spec.length > 0);
+      const points = String(p.selling_points || '').split('|').map(s => s.trim())
+        .filter(x => x && !META_POINTS.test(x));
+      for (let i = 0; i < points.length; i++) {
+        const pt = points[i];
+        const ok = !TODO_MARK.test(pt);
+        const m = fieldMeta(pt);
+        await add(p.sku, 'point_' + (i + 1), m.label_zh, m.label_en, pt, ok ? pt : '', m.group, ok);
+      }
+    }
+  } catch (e) { console.log('[fields-seed] skipped:', e instanceof Error ? e.message : String(e)); }
+}
+
 async function opsPlatformProof(env: Env) {
   const out: any = { roles: 0, audit_log: 0, agent_runs: 0, shipping_rates: 0, support_tickets: 0, bootstrap_consumed: false };
   try { out.roles = Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM access_keys WHERE active=1`).first<any>())?.n || 0); } catch {}
@@ -1147,6 +1206,22 @@ async function catalogPayload(env: Env) {
       key: s.key, label_zh: s.zh, label_en: s.en, body_zh: bodiesZh[s.key], body_en: bodiesEn[s.key],
     }));
 
+    // 动态展示字段（v6.0）：来自 D1 product_fields，只取合规且可见的字段，
+    // 中台增/删/改字段或改合规状态后，前端按此数组即时增减页面字段。
+    let display_fields: any[] = [];
+    try {
+      const fr = await env.DB.prepare(
+        `SELECT field_key,label_zh,label_en,value_zh,value_en,group_name FROM product_fields WHERE sku=? AND visible=1 AND compliance='approved' ORDER BY sort_order,field_key`
+      ).bind(sku).all<any>();
+      display_fields = (fr.results || [])
+        .filter((x: any) => String(x.value_zh || x.value_en || '').trim() && !TODO_MARK.test(String(x.value_zh || '')))
+        .map((x: any) => ({
+          key: x.field_key, group: x.group_name,
+          label_zh: x.label_zh, label_en: x.label_en,
+          value_zh: x.value_zh, value_en: x.value_en || x.value_zh,
+        }));
+    } catch { /* 表不可用时回退空数组，页面仍显示产品主体 */ }
+
     categories.push({
       position: i + 1, slug, sku, name: String(product.name || c.name || CATEGORY_LABEL[slug]),
       name_en: String(product.name_en || sp.name_en || CATEGORY_LABEL[slug]),
@@ -1156,7 +1231,7 @@ async function catalogPayload(env: Env) {
       hero, hero_source, design, gallery, brand_assets: brand, hero_candidates: candidates,
       photo_count: gallery.length, design_count: design.length,
       ad_zh, ad_en, ad: ad_zh, enabled, config_source,
-      detail_copy,
+      detail_copy, display_fields,
       listing: { zh: ad_zh.headline, en: ad_en.headline, keywords_zh: CATEGORY_LABEL[slug] + ' 产地直采 实拍', keywords_en: 'Yunnan ' + slug + ' origin sourced real photos' },
       cta: { primary: 'Inquire & Order', primary_zh: '询价下单', secondary: '加入购物车', url: '/product.html?sku=' + encodeURIComponent(sku) },
       links: {
@@ -1197,7 +1272,7 @@ async function adsPayload(env: Env) {
     photos: [...c.design, ...c.gallery, ...c.brand_assets], photo_count: c.photo_count + c.design_count + c.brand_assets.length,
     ad_zh: c.ad_zh, ad_en: c.ad_en, ad: c.ad, enabled: c.enabled, config_source: c.config_source,
     gallery: c.gallery, design: c.design, hero_candidates: c.hero_candidates,
-    material_check: c.material_check, detail_copy: c.detail_copy, links: c.links,
+    material_check: c.material_check, detail_copy: c.detail_copy, display_fields: c.display_fields, links: c.links,
   }));
   return {
     ok: true, version: cat.version, platform: 'XYONG 产品设计广告位（统一数据源）',
@@ -1347,6 +1422,7 @@ export default {
     if (!hygieneDone) await cleanupTestOrders(env);
     if (!procurementSeeded) await ensureProcurement(env);
     if (!opsPlatformSeeded) await ensureOpsPlatform(env);
+    if (!fieldsSeeded) await ensureFields(env);
 
     // 一次性访问码引导（v4.5.0 起永久关闭）：引导密钥已从公开仓库源码移除，
     // 任何 key 都不再返回访问码；凭据改由所有者自助设置 / 查看 / 轮换。
@@ -2242,6 +2318,84 @@ export default {
       return json({ok:true,id,currency:'USD'},200,origin);
     }
 
+    // ================= 动态产品字段管理（v6.0）：增 / 改 / 删 / 合规审查 =================
+    if (url.pathname === '/api/ops/fields' && request.method === 'GET') {
+      if(!await authorized(request,env)) return json({error:'Unauthorized'},401,origin);
+      await ensureFields(env);
+      const {results} = await env.DB.prepare(`SELECT * FROM product_fields ORDER BY sku,sort_order,field_key`).all<any>().catch(()=>({results:[] as any[]}));
+      return json({ ok:true, fields: results, order: CATEGORY_ORDER,
+        channel:'product_fields → /api/store/catalog.display_fields → 首页 / 商城 / 产品详情页动态渲染' }, 200, origin);
+    }
+    if (url.pathname === '/api/ops/fields' && request.method === 'POST') {
+      if(!await authorized(request,env)) return json({error:'Unauthorized'},401,origin);
+      await ensureFields(env);
+      const p = await body(request) || {};
+      const sku = String(p.sku || '').trim();
+      const fieldKey = String(p.field_key || p.key || '').trim();
+      if(!sku) return json({error:'sku 必填'},400,origin);
+      const prod = await env.DB.prepare(`SELECT id FROM products WHERE sku=?`).bind(sku).first<any>();
+      if(!prod) return json({error:'SKU 不存在：'+sku},400,origin);
+      const compliance = ['approved','pending','rejected'].includes(String(p.compliance)) ? String(p.compliance) : 'approved';
+      const visible = compliance === 'approved' ? (p.visible === false || p.visible === 0 ? 0 : 1) : 0;
+      const label_zh = String(p.label_zh || p.label || '产品字段').trim();
+      const label_en = String(p.label_en || label_zh).trim();
+      const value_zh = String(p.value_zh ?? p.value ?? '').trim();
+      const value_en = String(p.value_en ?? p.value ?? value_zh).trim();
+      const group_name = String(p.group_name || p.group || 'spec').trim();
+      const sort_order = Number(p.sort_order ?? 50);
+      let row: any;
+      if(p.id){
+        row = await env.DB.prepare(`SELECT * FROM product_fields WHERE id=?`).bind(p.id).first<any>();
+        if(row){
+          await env.DB.prepare(`UPDATE product_fields SET label_zh=?,label_en=?,value_zh=?,value_en=?,group_name=?,sort_order=?,visible=?,compliance=?,source='ops',updated_at=CURRENT_TIMESTAMP WHERE id=?`)
+            .bind(label_zh,label_en,value_zh,value_en,group_name,sort_order,visible,compliance,row.id).run();
+          return json({ok:true, action:'update', id:row.id},200,origin);
+        }
+      }
+      if(!fieldKey) return json({error:'新增字段需提供 field_key'},400,origin);
+      const exists = await env.DB.prepare(`SELECT id FROM product_fields WHERE sku=? AND field_key=?`).bind(sku,fieldKey).first<any>();
+      if(exists){
+        await env.DB.prepare(`UPDATE product_fields SET label_zh=?,label_en=?,value_zh=?,value_en=?,group_name=?,sort_order=?,visible=?,compliance=?,source='ops',updated_at=CURRENT_TIMESTAMP WHERE id=?`)
+          .bind(label_zh,label_en,value_zh,value_en,group_name,sort_order,visible,compliance,exists.id).run();
+        return json({ok:true, action:'update', id:exists.id},200,origin);
+      }
+      const id = rid();
+      await env.DB.prepare(`INSERT INTO product_fields (id,sku,field_key,label_zh,label_en,value_zh,value_en,group_name,sort_order,visible,compliance,source) VALUES (?,?,?,?,?,?,?,?,?,?,?,'ops')`)
+        .bind(id,sku,fieldKey,label_zh,label_en,value_zh,value_en,group_name,sort_order,visible,compliance).run();
+      return json({ok:true, action:'create', id, sku, field_key:fieldKey},201,origin);
+    }
+    if (url.pathname.startsWith('/api/ops/fields/') && request.method === 'DELETE') {
+      if(!await authorized(request,env)) return json({error:'Unauthorized'},401,origin);
+      const id = url.pathname.split('/').pop();
+      const r = await env.DB.prepare(`DELETE FROM product_fields WHERE id=?`).bind(id).run();
+      await audit(env, (await resolveAccess(request, env))!, 'FIELD_DELETE', url.pathname, 'id='+id);
+      return json({ok:true, deleted: r.meta?.changes || 0},200,origin);
+    }
+    // 删除照片：D1 product_images + R2 对象，页面图集即时减少
+    if (url.pathname.startsWith('/api/ops/photos/') && request.method === 'DELETE') {
+      if(!await authorized(request,env)) return json({error:'Unauthorized'},401,origin);
+      const id = url.pathname.split('/').pop();
+      const row = await env.DB.prepare(`SELECT * FROM product_images WHERE id=?`).bind(id).first<any>();
+      if(!row) return json({error:'照片不存在'},404,origin);
+      await env.DB.prepare(`DELETE FROM product_images WHERE id=?`).bind(id).run();
+      if(row.object_key){ try{ await env.ASSETS.delete(row.object_key); }catch{} }
+      if(row.is_cover){
+        const nxt = await env.DB.prepare(`SELECT image_url FROM product_images WHERE product_id=? ORDER BY sort_order,id LIMIT 1`).bind(row.product_id).first<any>();
+        await env.DB.prepare(`UPDATE products SET cover_url=? WHERE id=?`).bind(nxt?.image_url || null, row.product_id).run();
+      }
+      await audit(env, (await resolveAccess(request, env))!, 'PHOTO_DELETE', url.pathname, 'id='+id+' key='+(row.object_key||''));
+      const m = await photoManifest(env);
+      return json({ok:true, deleted:id, photo_count:m.total_photos},200,origin);
+    }
+    // 删除不合规采购单（owner 人工审查）
+    if (url.pathname.startsWith('/api/ops/procurement/') && request.method === 'DELETE') {
+      if(!await authorized(request,env)) return json({error:'Unauthorized'},401,origin);
+      const id = url.pathname.split('/').pop();
+      const r = await env.DB.prepare(`DELETE FROM procurement_orders WHERE id=? OR po_number=?`).bind(id,id).run();
+      await audit(env, (await resolveAccess(request, env))!, 'PROCUREMENT_DELETE', url.pathname, 'id='+id);
+      return json({ok:true, deleted: r.meta?.changes || 0},200,origin);
+    }
+
     if (url.pathname === '/api/ops/inventory/adjust' && request.method === 'POST') {
       if(!await authorized(request,env)) return json({error:'Unauthorized'},401,origin);
       const b=await body(request); if(!b?.product_id) return json({error:'product_id required'},400,origin);
@@ -2392,10 +2546,38 @@ export default {
             try { await env.DB.prepare(`INSERT OR IGNORE INTO product_images (${ik.join(',')}) VALUES (${ik.map(() => '?').join(',')})`).bind(...ik.map(k => im[k])).run(); attached++; } catch { /* 单张失败不阻塞 */ }
           }
         }
+        // v6.0：真实采购字段同步进 product_fields（页面动态字段源），空值/待补标 pending 不展示，不编造
+        let syncedFields = 0;
+        if (b?.sync_fields !== false) {
+          const pf = (await tableInfo(env, 'product_fields')).map(c => c.name);
+          if (pf.length) {
+            const sync = async (key: string, label: string, en: string, val: string, group: string) => {
+              const v = String(val || '').trim();
+              const ok = !!v && !TODO_MARK.test(v);
+              if (!ok) return; // 空值/待补不覆盖已有真实字段，也不写入占位
+              const cur = await env.DB.prepare(`SELECT id FROM product_fields WHERE sku=? AND field_key=?`).bind(sku, key).first<any>();
+              if (cur) {
+                await env.DB.prepare(`UPDATE product_fields SET label_zh=?,label_en=?,value_zh=?,value_en=?,visible=1,compliance='approved',source='procurement',updated_at=CURRENT_TIMESTAMP WHERE id=?`)
+                  .bind(label, en, v, v, cur.id).run();
+              } else {
+                await env.DB.prepare(`INSERT INTO product_fields (id,sku,field_key,label_zh,label_en,value_zh,value_en,group_name,sort_order,visible,compliance,source) VALUES (?,?,?,?,?,?,?,?,?,1,'approved','procurement')`)
+                  .bind(rid(), sku, key, label, en, v, v, group, 10).run();
+              }
+              syncedFields++;
+            };
+            try {
+              await sync('origin', '产地', 'Origin', detail.origin, 'origin');
+              await sync('spec', '规格', 'Specification', detail.spec, 'spec');
+              await sync('certification', '合规认证', 'Certification', detail.certification, 'compliance');
+              await sync('lot_no', '批次', 'Batch', detail.lot_no, 'trace');
+              await sync('received_date', '到货日期', 'Received date', detail.received_date, 'trace');
+            } catch { /* 同步失败不阻塞采购上传 */ }
+          }
+        }
         out.push({ ok: true, po_number: po, sku, product_name: detail.product_name, category: detail.category,
           origin: detail.origin || '待补充', spec: detail.spec, procurement_status: detail.procurement_status,
           supplier: detail.supplier, quantity, unit_cost_usd: ucUsd, data_status: detail.data_status,
-          photos: photoUrls.length, photos_attached: attached });
+          photos: photoUrls.length, photos_attached: attached, fields_synced: syncedFields });
       }
       await audit(env, (await resolveAccess(request, env))!, 'PROCUREMENT_UPLOAD', url.pathname, `records=${raw.length} ok=${out.filter(x => x.ok).length}`);
       return json({ ok: true, order: CATEGORY_ORDER, received: raw.length, succeeded: out.filter(x => x.ok).length,
