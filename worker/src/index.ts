@@ -466,6 +466,25 @@ function fieldMeta(point: string): { label_zh: string; label_en: string; group: 
   for (const [re, zh, en, g] of FIELD_RULES) if (re.test(point)) return { label_zh: zh, label_en: en, group: g };
   return { label_zh: '产品要点', label_en: 'Highlight', group: 'spec' };
 }
+// 真实英文对照（全部取自 SEED_PRODUCTS 的 origin_en / description_en，不编造）
+const FIELD_EN: Array<[RegExp, string]> = [
+  [/铁皮卡.*Typica|Typica/i, 'Typica varietal'],
+  [/水洗浅烘|水洗.*浅烘/i, 'Washed · Light roast'],
+  [/杯测\s*89/i, 'Cupping score 89'],
+  [/含水率\s*11\.5/i, 'Moisture 11.5%'],
+  [/18\s*目/i, 'Screen 18'],
+  [/瑕疵率\s*3/i, 'Defect rate 3%'],
+  [/有机转换认证.*375OP2501270|375OP2501270/i, 'Organic conversion cert. 375OP2501270'],
+  [/风味.*坚果.*桂圆.*蜂蜜.*柠檬/i, 'Notes: nut · longan · honey · lemon'],
+  [/麻袋\s*30kg/i, '30kg jute bag'],
+  [/云南（香格里拉高原产区故事）.*具体采购产地待确认/i, 'Yunnan (Shangri-La highland origin) · exact origin to confirm'],
+];
+function fieldEnglish(sku: string, zh: string): string {
+  const seed = SEED_PRODUCTS.find(p => p.sku === sku);
+  if (zh === seed?.origin && seed?.origin_en) return seed.origin_en;
+  for (const [re, en] of FIELD_EN) if (re.test(zh)) return en;
+  return '';
+}
 async function ensureFields(env: Env) {
   if (fieldsSeeded) return;
   fieldsSeeded = true;
@@ -1208,6 +1227,7 @@ async function catalogPayload(env: Env) {
 
     // 动态展示字段（v6.0）：来自 D1 product_fields，只取合规且可见的字段，
     // 中台增/删/改字段或改合规状态后，前端按此数组即时增减页面字段。
+    // 英文值缺省或与中文同值时，用真实英文资料（SEED_PRODUCTS.description_en / origin_en）如实转译，不编造。
     let display_fields: any[] = [];
     try {
       const fr = await env.DB.prepare(
@@ -1215,11 +1235,13 @@ async function catalogPayload(env: Env) {
       ).bind(sku).all<any>();
       display_fields = (fr.results || [])
         .filter((x: any) => String(x.value_zh || x.value_en || '').trim() && !TODO_MARK.test(String(x.value_zh || '')))
-        .map((x: any) => ({
-          key: x.field_key, group: x.group_name,
-          label_zh: x.label_zh, label_en: x.label_en,
-          value_zh: x.value_zh, value_en: x.value_en || x.value_zh,
-        }));
+        .map((x: any) => {
+          const vz = String(x.value_zh || '');
+          const ve = String(x.value_en || '');
+          const en = (ve && ve !== vz && !/[\u4e00-\u9fa5]/.test(ve)) ? ve : fieldEnglish(sku, vz);
+          return { key: x.field_key, group: x.group_name, label_zh: x.label_zh, label_en: x.label_en,
+            value_zh: vz, value_en: en || vz };
+        });
     } catch { /* 表不可用时回退空数组，页面仍显示产品主体 */ }
 
     categories.push({
