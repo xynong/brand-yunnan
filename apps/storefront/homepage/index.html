@@ -88,23 +88,19 @@ nav.links a:hover:after{width:100%}
 .pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
 .pcard{background:var(--paper);border:1px solid var(--line);display:flex;flex-direction:column;transition:.35s;overflow:hidden;position:relative}
 .pcard:hover{transform:translateY(-7px);box-shadow:var(--shadow);border-color:rgba(180,101,58,.4)}
-.pcard .visual{height:190px;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center}
-.pcard .visual:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,rgba(23,35,31,.12))}
+.pcard .visual{aspect-ratio:2/3;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#efe9dc}
 .pcard .visual .glyph{display:none}
-.pcard .visual img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .6s}
-.pcard:hover .visual img{transform:scale(1.04)}
-.pcard .visual .vph{font-family:var(--serif);font-size:20px;color:rgba(255,255,255,.72);letter-spacing:.3em}
-.v-coffee{background:linear-gradient(145deg,#6B4433,#A9764F)}
-.v-tea{background:linear-gradient(145deg,#2C4A3B,#7C9A6B)}
-.v-truffle{background:linear-gradient(145deg,#2E2A2C,#6E5B52)}
-.v-oil{background:linear-gradient(145deg,#8A6A3C,#D0B077)}
-.pcard .num{position:absolute;top:14px;left:16px;z-index:2;font-family:var(--serif);font-size:13px;letter-spacing:.2em;color:rgba(255,255,255,.85)}
-.pcard .body{padding:22px 20px 24px;flex:1;display:flex;flex-direction:column}
-.pcard .kicker{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--clay);font-weight:700}
-.pcard h3{margin:10px 0 8px;font-size:25px}
-.pcard .origin{font-size:12px;color:var(--muted);min-height:38px}
-.tags{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 20px}
-.tags span{border:1px solid var(--line);padding:3px 9px;font-size:11px;color:var(--muted);border-radius:99px}
+.pcard .visual img{width:100%;height:100%;object-fit:contain;display:block}
+.pcard .visual .vph{font-family:var(--serif);font-size:20px;color:rgba(30,59,51,.72);letter-spacing:.3em}
+.pcard .visual .num{display:none}
+.v-coffee,.v-tea,.v-truffle,.v-oil{background:#efe9dc}
+.pcard .num{font-family:var(--sans);font-size:11px;letter-spacing:.12em;color:var(--clay);font-weight:700;margin-right:8px}
+.pcard .body{padding:20px 20px 22px;flex:1;display:flex;flex-direction:column}
+.pcard .kicker{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--clay);font-weight:700;display:flex;align-items:center;min-height:16px}
+.pcard h3{margin:10px 0 8px;font-size:24px;min-height:29px}
+.pcard .origin{font-size:12px;color:var(--muted);height:42px;line-height:1.7;overflow:hidden}
+.tags{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin:12px 0 18px;min-height:58px}
+.tags span{border:1px solid var(--line);padding:3px 9px;font-size:11px;color:var(--muted);border-radius:99px;line-height:1.6;white-space:nowrap}
 .pcard .go{margin-top:auto;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:14px;font-size:12px;font-weight:600;color:var(--forest)}
 .pcard .go i{font-style:normal;font-size:17px;transition:.25s}
 .pcard:hover .go i{transform:translateX(6px)}
@@ -354,8 +350,8 @@ footer{background:var(--ink);color:#E8E5DD;padding:70px 0 28px}
       var origin=c.origin||(lang==='zh'?'产地数据待补充':'Origin data to be supplied');
       var tags=[c.unit,c.weight].filter(Boolean).join(' ')+' · USD '+c.price_usd;
       return "<a class='pcard reveal in' href='"+esc(c.links&&c.links.detail_page)+"'>"
-        +"<div class='visual'><img src='"+esc(c.hero)+"' alt='"+esc(c.category_label)+"' loading='lazy' onerror=\"this.style.display='none'\"><span class='num'>"+num+" / "+esc(String(c.slug).toUpperCase())+"</span></div>"
-        +"<div class='body'><div class='kicker'>"+esc(c.category_label)+"</div>"
+        +"<div class='visual'><img src='"+esc(c.hero)+"' alt='"+esc(c.category_label)+"' loading='lazy' onerror=\"this.style.display='none'\"></div>"
+        +"<div class='body'><div class='kicker'><span class='num'>"+num+"</span>"+esc(c.category_label)+"</div>"
         +"<h3>"+esc(copy.headline||c.category_label)+"</h3>"
         +"<div class='origin'>"+esc(origin)+"</div>"
         +"<div class='tags'><span>"+esc(tags)+"</span><span>"+esc(c.hero_source||'')+"</span></div>"
