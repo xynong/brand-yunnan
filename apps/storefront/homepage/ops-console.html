@@ -35,6 +35,9 @@ tr:hover td{background:#fafcfb}.mono{font-family:ui-monospace,Consolas,monospace
 .badge.warn{background:#fff5e6;color:var(--warn)}.badge.red{background:#fdecea;color:var(--danger)}.badge.gray{background:#f0f2f5;color:var(--muted)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0}.row>*{width:auto}.row input,.row select,.row textarea{min-width:130px}
 .note{color:var(--muted);font-size:12px}.err{color:var(--danger);font-size:13px}.ok{color:var(--ok);font-size:13px}
+#toast{position:fixed;right:22px;bottom:22px;z-index:99;max-width:min(560px,92vw);padding:13px 17px;border-radius:10px;background:#fff;border:1px solid var(--brand);box-shadow:0 12px 36px rgba(16,32,48,.2);font-size:13px;color:var(--ink);display:none;line-height:1.55;word-break:break-all}
+#toast.on{display:block}#toast .ok{font-weight:600}#toast .err{font-weight:600}
+#pwdMsg{min-height:22px;margin:8px 0 0;font-size:13px}.pwd-val{font-family:ui-monospace,Consolas,monospace;font-size:14px;font-weight:700;color:var(--brand);background:var(--brand2);padding:2px 8px;border-radius:6px;user-select:all}
 .hidden{display:none!important}.scroll{overflow:auto;max-height:520px}
 .foot{color:var(--muted);font-size:11.5px;text-align:center;padding-top:20px}
 .forgot{margin-top:20px;border:1px solid #f3d9a8;background:#fffaf0;border-radius:10px;padding:13px 15px;font-size:12.5px;color:#6b5330}
@@ -80,6 +83,7 @@ tr:hover td{background:#fafcfb}.mono{font-family:ui-monospace,Consolas,monospace
 </header>
 <div class="wrap">
   <div id="msg" class="note"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
   <nav class="tabs" id="tabs"></nav>
   <div id="view"></div>
   <div class="foot">XYONG 云南精品园 · 数据来自 Cloudflare D1 真实业务表 · 所有写操作写入 audit_log 审计</div>
@@ -108,7 +112,12 @@ async function call(path,method,payload){
   try{const d=await api(path,{method,body:payload?JSON.stringify(payload):undefined});msg('✓ 操作成功',true);return d}
   catch(e){msg('✗ '+e.message);return null}
 }
-function msg(t,good){$('msg').innerHTML='<span class="'+(good?'ok':'err')+'">'+esc(t)+'</span>';setTimeout(()=>{if($('msg').innerText===t)$('msg').innerHTML=''},6000)}
+function msg(t,good){
+  const html='<span class="'+(good?'ok':'err')+'">'+esc(t)+'</span>';
+  $('msg').innerHTML=html;
+  const toast=$('toast');toast.innerHTML=html;toast.classList.add('on');
+  clearTimeout(msg._t);msg._t=setTimeout(()=>{if($('msg').innerText===t)$('msg').innerHTML='';toast.classList.remove('on')},9000);
+}
 function table(cols,rows,empty){
   if(!rows||!rows.length) return '<p class="note">'+(empty||'暂无数据')+'</p>';
   return '<div class="scroll"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+
@@ -412,14 +421,33 @@ VIEWS.access=async()=>{
   const [a,lg,d]=await Promise.all([api('/api/ops/access'),api('/api/ops/audit'),api('/api/ops/diagnostics')]);
   window.newKey=async()=>{const n=$('nk_name').value.trim(),r=$('nk_role').value;const x=await call('/api/ops/access/keys','POST',{name:n||r+' 密钥',role:r});if(x){msg('✓ 新访问码：'+x.token+'（仅显示这一次）',true);render()}};
   window.revoke=async(id)=>{if(await call('/api/ops/access/keys','POST',{id,active:false}))render()};
-  window.rotate=async()=>{const t=$('rot').value.trim();if(t.length<8){msg('✗ 至少 8 个字符');return}if(await call('/api/ops/token','POST',{new_token:t}))msg('✓ 登录密码已更新，请牢记新密码',true)};
-  window.showPwd=async()=>{try{const t=await api('/api/ops/token');msg('当前登录密码：'+t.token+'（来源：'+(t.source==='database'?'D1 数据库':'部署密钥')+'）',true)}catch(e){msg('✗ '+e.message)}};
+  const pwdOut=html=>{const el=$('pwdMsg');if(el)el.innerHTML=html};
+  window.rotate=async()=>{
+    const t=$('rot').value.trim();
+    if(t.length<8){pwdOut('<span class="err">✗ 新密码至少 8 个字符</span>');msg('✗ 至少 8 个字符');return}
+    pwdOut('<span class="note">正在更新登录密码…</span>');
+    try{
+      await api('/api/ops/token','POST',{new_token:t});
+      if(!KEY.startsWith('XYONG-OWNER-')){KEY=t;localStorage.setItem('xyong_console_key',KEY)}
+      $('rot').value='';
+      pwdOut('<span class="ok">✓ 登录密码已更新为 <span class="pwd-val">'+esc(t)+'</span>，请牢记。旧密码立即失效。</span>');
+      msg('✓ 登录密码已更新，请牢记新密码',true);
+    }catch(e){pwdOut('<span class="err">✗ '+esc(e.message)+'</span>');msg('✗ '+e.message)}
+  };
+  window.showPwd=async()=>{
+    pwdOut('<span class="note">正在读取当前登录密码…</span>');
+    try{
+      const t=await api('/api/ops/token');
+      pwdOut('<span class="ok">当前登录密码：<span class="pwd-val">'+esc(t.token)+'</span>（来源：'+(t.source==='database'?'D1 数据库':'部署密钥')+'）</span>');
+      msg('当前登录密码：'+t.token+'（来源：'+(t.source==='database'?'D1 数据库':'部署密钥')+'）',true);
+    }catch(e){pwdOut('<span class="err">✗ '+esc(e.message)+'</span>');msg('✗ '+e.message)}
+  };
   $('view').innerHTML='<div class="grid">'+kpi('有效密钥',(a.keys||[]).filter(x=>x.active).length,'')+kpi('当前角色',a.current_role,'')+kpi('审计记录',(lg.logs||[]).length,'')+kpi('D1 表',d.d1?d.d1.table_count:'—','')+'</div>'+
    panel('权限矩阵',table(['角色','读取','写入','审批','执行','提案','管理密钥'],(a.matrix||[]).map(x=>[badge(x.role),x.read?'✓':'—',x.write?'✓':'—',x.approve?'✓':'—',x.execute?'✓':'—',x.propose?'✓':'—',x.manage_keys?'✓':'—'])))+
    '<p class="note">'+esc(a.policy)+'</p>'+
    panel('访问码',table(['名称','角色','密钥（脱敏）','状态','最后使用','操作'],(a.keys||[]).map(x=>[esc(x.name),badge(x.role),'<span class="mono">'+esc(x.masked)+'</span>',x.active?'有效':'已停用',esc(x.last_used_at||'—'),btn('停用',()=>window.revoke(x.id),'sm gray')]),'无密钥')+
     '<div class="row"><input id="nk_name" placeholder="密钥名称" style="min-width:170px"/><select id="nk_role" style="min-width:120px"><option>viewer</option><option>agent</option><option>owner</option></select>'+btn('新增密钥',()=>window.newKey(),'sm')+'</div>')+
-   panel('登录密码（owner 自助管理，无需 Cloudflare D1）','<div class="row"><input type="password" id="rot" placeholder="新登录密码（至少 8 位）" style="min-width:220px"/>'+btn('更换',()=>window.rotate(),'sm')+btn('查看当前密码',()=>window.showPwd(),'sm ghost')+'</div><p class="note">登录密码等同于 owner 权限，新旧两个控制台入口通用；分级访问码优先于密码。忘记密码时，用 owner 访问码登录后在「查看当前密码」找回，或直接更换。</p>')+
+   panel('登录密码（owner 自助管理，无需 Cloudflare D1）','<div class="row"><input type="password" id="rot" placeholder="新登录密码（至少 8 位）" style="min-width:220px"/>'+btn('更换',()=>window.rotate(),'sm')+btn('查看当前密码',()=>window.showPwd(),'sm ghost')+'</div><div id="pwdMsg"></div><p class="note">登录密码等同于 owner 权限，新旧两个控制台入口通用；分级访问码优先于密码。忘记密码时，用 owner 访问码登录后在「查看当前密码」找回，或直接更换。点击按钮后结果会直接显示在下方。</p>')+
    panel('审计日志',table(['时间','操作者','角色','动作','路径','详情'],(lg.logs||[]).map(x=>[esc(x.created_at),esc(x.actor),badge(x.role),esc(x.action),'<span class="mono">'+esc(x.path)+'</span>',esc(x.detail||'')]),'暂无审计记录'),'最近 200 条')+
    panel('基础设施',table(['项目','值'],[['Worker 版本',d.version],['D1 数据库',d.d1&&d.d1.database],['表数量',d.d1&&d.d1.table_count],['R2 存储',d.r2&&d.r2.bucket],['引导接口',d.access&&d.access.bootstrap_consumed?'已关闭':'待消费']]));
 };
