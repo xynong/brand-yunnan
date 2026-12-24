@@ -400,43 +400,61 @@ VIEWS.support=async()=>{
 };
 VIEWS.procurement=async()=>{
   const [d,tpl,pub]=await Promise.all([api('/api/ops/procurement'),api('/api/ops/procurement/template'),api('/api/store/procurement').catch(()=>({}))]);
+  const cols=(tpl.field_columns&&tpl.field_columns.length)?tpl.field_columns:[
+    {key:'po_number',label:'采购单号'},{key:'sku',label:'SKU产品名称'},{key:'category',label:'品类'},
+    {key:'origin',label:'产地'},{key:'altitude',label:'海拔'},{key:'spec',label:'规格要点'},
+    {key:'procurement_status',label:'采购状态'},{key:'supplier',label:'供应商'},
+    {key:'contact',label:'邮箱（电话）'},{key:'certification',label:'认证情况'},
+    {key:'quality_cert',label:'质量证书'},{key:'moq',label:'起订量'},
+    {key:'shipping',label:'运输方式和数量'},{key:'photo_urls',label:'实拍照片'}];
+  const SKUORD=tpl.sku_order||['COF-NUJ-001','TEA-LC-001','TRU-001-100g','OIL-001'];
+  const CATORD=tpl.order||['coffee','tea','truffle','essential-oil'];
+  const sr=s=>{const i=SKUORD.indexOf(String(s||''));return i<0?99:i};
+  const isTodo=v=>{const s=String(v==null?'':v).trim();return !s||/待补充|待确认|待询价/i.test(s)};
+  const cell=(x,k)=>{
+    const v=x[k];
+    if(k==='sku')return '<span class="mono">'+esc(v||'—')+'</span>';
+    if(k==='photo_urls'){const ps=String(v||'').split('|').filter(Boolean);return ps.length?ps.length+' 张 <a href="'+esc(ps[0])+'" target="_blank">查看</a>':'<span class="note">待补充</span>'}
+    return isTodo(v)?'<span class="note">待补充</span>':esc(v);
+  };
   window.uploadProcurement=async()=>{
-    const v=$('pc_data').value.trim();if(!v){msg('✗ 请先粘贴采购数据（CSV 或 JSON）');return}
+    const v=$('pc_data').value.trim();if(!v){msg('✗ 请先粘贴采购数据（CSV 含表头 或 JSON 数组）');return}
     let payload;
-    if(v.startsWith('[')||v.startsWith('{')){try{payload=JSON.parse(v);if(!Array.isArray(payload)&&!payload.records&&!payload.csv)payload={records:[payload]}}catch(e){msg('✗ JSON 解析失败：'+e.message);return}}
-    else payload={csv:v};
+    if(v.startsWith('[')||v.startsWith('{')){
+      try{const j=JSON.parse(v);payload=Array.isArray(j)?{json:JSON.stringify(j)}:(j.records||j.csv||j.json?j:{records:[j]})}
+      catch(e){msg('✗ JSON 解析失败：'+e.message);return}
+    } else payload={csv:v};
     msg('采购数据上传中…');
     const x=await call('/api/ops/procurement/upload','POST',payload);
-    if(x){const bad=(x.results||[]).filter(r=>!r.ok);msg('✓ 已上传 '+x.succeeded+'/'+x.received+' 条采购数据，实拍照片同步进图集'+(bad.length?'；失败 '+bad.length+' 条：'+bad.map(b=>b.error).join(' / '):''),true);render()}
+    if(x){const bad=(x.results||[]).filter(r=>!r.ok);msg('✓ 已上传 '+x.succeeded+'/'+x.received+' 条；扩展字段落可见列、实拍照片同步图集、页面即时更新'+(bad.length?'；失败 '+bad.length+' 条：'+bad.map(b=>b.error).join(' / '):''),true);render()}
   };
   window.fillExample=()=>{$('pc_data').value=tpl.csv_header+'\n'+
-    'PO-TEA-001,TEA-LC-001,云南古树茶,古树茶,待补充（资料库未载明）,哈尼古树茶 / 古茶树实拍（8 张）,待询价,待补充,,,,产地/等级/供应商待补,';
-    msg('已填入古树茶示例行，产地等空值如实标注「待补充」，请改成你的真实数据再上传')};
-  window.delProc=async id=>{if(!confirm('确认删除该采购单？此操作会写入审计日志。'))return;
+    'PO-TEA-001,TEA-LC-001,tea,,待补充,待补充,哈尼古树茶 / 古茶树,待询价,待补充,待补充,待补充,待补充,待补充,待补充,,,,产地/等级/供应商待补,';
+    msg('已填入示例行（新字段顺序）；产地等空值如实标注「待补充」，请改成真实数据再上传')};
+  window.fillJson=()=>{$('pc_data').value=JSON.stringify([{'采购单号':'PO-OIL-001','SKU':'OIL-001','产品类别':'essential-oil','产地':'待补充','海拔':'待补充','实拍照片':''}],null,2);
+    msg('已填入 JSON 数组示例，请改成真实数据再上传')};
+  window.delProc=async id=>{if(!confirm('确认删除该采购单？此操作会写入审计日志，用于审查清除不合规记录。'))return;
     const x=await call('/api/ops/procurement/'+encodeURIComponent(id),'DELETE');if(x){msg('✓ 采购单已删除 '+(x.deleted||0)+' 条',true);render()}};
   $('view').innerHTML='<div class="grid">'+
-    kpi('采购单',d.proof.purchase_orders,'')+kpi('入库事件',d.proof.receipt_events,'')+kpi('在库单位',d.proof.inventory_units,'')+kpi('实拍照片',d.proof.catalog_photos,'')+kpi('待补采购数据',d.proof.pending_sourcing,'')+'</div>'+
+    kpi('采购单',d.proof.purchase_orders,'')+kpi('入库事件',d.proof.receipt_events,'')+kpi('在库单位',d.proof.inventory_units,'')+kpi('实拍照片',d.proof.catalog_photos,'')+kpi('可见列',(d.columns||[]).length,'扩展字段落列')+'</div>'+
    panel('云南精品采购数据平台 · 前端 / 中台 / 后端打通状态',
-    '<p class="note">平台名：<b>'+esc(pub.platform||'云南精品采购数据平台')+'</b>（原名 '+esc(pub.former_name||'云南特色产品 · 采购工作台')+'）。严格四品顺序：'+esc((pub.order||[]).join(' → '))+'</p>'+
+    '<p class="note">平台名：<b>'+esc(pub.platform||'云南精品采购数据平台')+'</b>（原名 '+esc(pub.former_name||'云南特色产品 · 采购工作台')+'）。严格四品顺序：'+esc((pub.order||[]).join(' → '))+' · SKU：'+esc(SKUORD.join(' → '))+'</p>'+
     '<div class="row">'+btn('打开前端平台页 ↗',()=>{window.open('/procurement','_blank')},'sm ghost')+btn('公开只读接口 ↗',()=>{window.open(API+'/api/store/procurement','_blank')},'sm ghost')+'</div>'+
     table(['品类','SKU','实拍照片','在库单位','封面'],(pub.categories||[]).map(c=>[esc(c.category),'<span class="mono">'+esc(c.sku)+'</span>',c.photo_count,c.on_hand,c.cover?'<a href="'+esc(c.cover)+'" target="_blank">查看</a>':'—']),'暂无品类数据')+
-    '<p class="note">公开接口 '+esc(pub.total_orders||0)+' 张采购单 / '+esc(pub.total_photos||0)+' 张实拍照片；成本、客户 PII 与访问码不对外暴露，登录后在此中台查看。</p>')+
-   panel('云南精品采购数据平台 / 采购数据上传 → 网站后端（已修复不可上传）',
-    '<p class="note">把「云南精品采购数据平台 / 产品采购数据」的表格数据复制成 CSV（含表头）或 JSON 数组粘贴进来：写入 D1 <span class="mono">procurement_orders</span>，实拍照片 URL 同步进 <span class="mono">product_images</span> 图集，采购模块 / 品类页 / 商城 / 运营看板立即更新。产地等空值原样落库并标注「待补充」，不编造。</p>'+
-    '<div class="row"><textarea id="pc_data" rows="5" placeholder="采购单号,SKU,产品名称,产品类别,产地,规格要点,采购状态,供应商,采购单价,起订量,认证情况,备注,实拍照片" style="width:100%;min-width:320px"></textarea></div>'+
-    '<div class="row">'+btn('上传并更新网页',()=>window.uploadProcurement(),'sm')+btn('填入示例行',()=>window.fillExample(),'sm ghost')+btn('下载字段模板',()=>{const u=URL.createObjectURL(new Blob(['\ufeff'+tpl.csv_header+'\n'],{type:'text/csv'}));const a=document.createElement('a');a.href=u;a.download='采购数据_字段模板.csv';a.click()},'sm ghost')+btn('上传实拍照片 ↗',()=>{TAB='photos';boot()},'sm ghost')+'</div>'+
-    '<p class="note">字段：'+esc((tpl.fields||[]).join(' · '))+'<br/>四品严格顺序 SKU：'+esc((tpl.sku_order||[]).join(' → '))+'</p>')+
+    '<p class="note">公开接口 '+esc(pub.total_orders||0)+' 张采购单 / '+esc(pub.total_photos||0)+' 张实拍照片；成本、联系方式与访问码不对外暴露，登录后在此中台查看。</p>')+
+   panel('云南精品采购数据平台 / 采购数据上传 → 网站后端（多方式采集与导入）',
+    '<p class="note">三种采集方式：<b>① 产品表格直接采集录入</b>（前端平台页下拉菜单逐行填写）· <b>② CSV（含表头）粘贴</b> · <b>③ JSON 数组粘贴</b>。写入 D1 <span class="mono">procurement_orders</span> 可见列，实拍照片 URL 同步进 <span class="mono">product_images</span> 图集，采购模块 / 品类页 / 商城 / 运营看板即时更新。产地/海拔等空值原样落库并标注「待补充」，不编造。<br/>同类产品不同品牌：SKU产品名称 / 品类为下拉菜单，新增品牌填写「品类」即可，扩展字段（品牌、海拔、邮箱（电话）、质量证书、运输方式和数量）全部落可见列。</p>'+
+    '<div class="row">'+(tpl.import_modes||[]).map(m=>'<span class="badge">'+esc(m.label)+'</span>').join(' ')+btn('表格下拉录入 ↗',()=>{window.open('/procurement','_blank')},'sm ghost')+'</div>'+
+    '<div class="row" style="margin-top:10px"><textarea id="pc_data" rows="5" placeholder="'+esc(tpl.csv_header||'')+'" style="width:100%;min-width:320px"></textarea></div>'+
+    '<div class="row">'+btn('上传并更新网页',()=>window.uploadProcurement(),'sm')+btn('填入 CSV 示例',()=>window.fillExample(),'sm ghost')+btn('填入 JSON 示例',()=>window.fillJson(),'sm ghost')+btn('下载字段模板',()=>{const u=URL.createObjectURL(new Blob(['\ufeff'+(tpl.csv_header||'')+'\n'],{type:'text/csv'}));const a=document.createElement('a');a.href=u;a.download='云南精品采购数据_字段模板.csv';a.click()},'sm ghost')+btn('上传实拍照片 ↗',()=>{TAB='photos';boot()},'sm ghost')+'</div>'+
+    '<p class="note">可见字段顺序：'+esc((tpl.fields||cols.map(c=>c.label)).join(' · '))+'<br/>四品严格顺序 SKU：'+esc(SKUORD.join(' → '))+' · 下拉菜单选项：'+esc((tpl.sku_options||[]).length)+' 个 SKU / '+esc((tpl.category_options||[]).length)+' 个品类</p>')+
    panel('采购单 · 云南精品采购数据平台可见字段（严格四品顺序，可审查删除不合规记录）',
-    table(['顺序','采购单号','SKU','产品名称','品类','产地','规格要点','采购状态','供应商','认证情况','起订量','数量','数据状态','实拍照片','操作'],
-     d.purchase_orders.slice().sort((a,b)=>{const o=pub.order||['coffee','tea','truffle','essential-oil'];const ra=o.indexOf(a.category),rb=o.indexOf(b.category);return (ra<0?99:ra)-(rb<0?99:rb)})
-      .map((x,i)=>{const ps=String(x.photo_urls||'').split('|').filter(Boolean);return [
-       i+1,'<span class="mono">'+esc(x.po_number)+'</span>','<span class="mono">'+esc(x.sku)+'</span>',
-       esc(x.product_name||'—'),esc(x.category||'—'),esc(x.origin||'待补充'),esc(x.spec||'待补充'),
-       badge(x.procurement_status||'待补充'),esc(x.supplier||'待补充'),esc(x.certification||'待补充'),
-       esc(x.moq||'—'),x.quantity,esc(x.data_status||'—'),
-       ps.length+' 张'+(ps[0]?' <a href="'+esc(ps[0])+'" target="_blank">查看</a>':''),
-       btn('删除',()=>window.delProc(x.id||x.po_number),'sm ghost')]}),'无采购单'),
-    '扩展字段已落 D1 可见列（v4.8.0）：'+(d.columns||[]).length+' 列 · '+esc(d.upload_precedence||''))+
+    table(['顺序'].concat(cols.map(c=>c.label)).concat(['操作']),
+     d.purchase_orders.slice().sort((a,b)=>{
+       const ra=CATORD.indexOf(a.category),rb=CATORD.indexOf(b.category);
+       return (ra<0?99:ra)-(rb<0?99:rb)||sr(a.sku)-sr(b.sku)||String(a.po_number).localeCompare(String(b.po_number))})
+      .map((x,i)=>[i+1].concat(cols.map(c=>cell(x,c.key))).concat([btn('删除',()=>window.delProc(x.id||x.po_number),'sm ghost')])),'无采购单'),
+    '扩展字段已落 D1 可见列：'+(d.columns||[]).length+' 列 · '+esc(d.upload_precedence||''))+
    panel('成本 / 批次 / 原始明细（中台可见，不对外）',table(['采购单号','数量','单位成本','总成本','批次','状态','原始 notes'],d.purchase_orders.map(x=>['<span class="mono">'+esc(x.po_number)+'</span>',x.quantity,usd(x.unit_cost_usd),usd(x.total_cost_usd),'<span class="mono">'+esc(x.lot_no||'')+'</span>',badge(x.status||x.procurement_status||''),'<span class="note">'+esc(String(x.notes||'').slice(0,120))+'</span>']),'无采购单'))+
    '<div class="two">'+panel('入库事件',table(['SKU/产品','事件','数量','时间'],d.receipts.map(x=>[esc(x.product_id),badge(x.event_type),x.quantity,esc(x.created_at)]),'暂无'))+
    panel('库存存在数据',table(['SKU','名称','在库','预留','可售'],d.inventory.map(x=>['<span class="mono">'+esc(x.sku)+'</span>',esc(x.name),x.on_hand,x.reserved,x.available_qty])))+'</div>'+

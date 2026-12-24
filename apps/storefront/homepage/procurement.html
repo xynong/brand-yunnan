@@ -5,21 +5,21 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>云南精品采购数据平台 · XYONG</title>
-<meta name="description" content="云南精品采购数据平台：云南精品咖啡、云南古树茶、云南黑松露、云南植物精油四品的采购数据、实拍照片与网站前端/中台/后端打通状态。">
+<meta name="description" content="云南精品采购数据平台：产品采购数据多种方式采集导入、实拍照片同步图集、四品严格顺序、可见字段审查与网站前端/中台/后端打通。">
 <style>
   :root{--bg:#f5f7f6;--card:#fff;--ink:#1b2a26;--muted:#667a74;--line:#dfe8e4;--brand:#0f6e5c;--soft:#e7f4f0;--amber:#a8660b;--amber-bg:#fff5e2;--red:#b23b32}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.65}
   a{color:var(--brand);text-decoration:none}a:hover{text-decoration:underline}
-  .wrap{max-width:1200px;margin:0 auto;padding:22px 18px 70px}
-  header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px}
+  .wrap{max-width:1320px;margin:0 auto;padding:22px 18px 70px}
+  header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px}
   h1{margin:0;font-size:clamp(23px,3.6vw,33px);letter-spacing:-.4px}
-  .sub{color:var(--muted);margin-top:6px}
+  .sub{color:var(--muted);margin-top:6px;font-size:13px}
   .badge{display:inline-block;background:var(--soft);color:var(--brand);border:1px solid #cce6de;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600}
   .nav{display:flex;gap:8px;flex-wrap:wrap}
   .nav a{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:7px 12px;font-size:13px;color:var(--ink)}
   .nav a:hover{border-color:var(--brand);text-decoration:none}
-  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:22px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
   .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:15px 17px}
   .stat b{display:block;font-size:25px;line-height:1.2;color:var(--brand)}
   .stat span{color:var(--muted);font-size:12.5px}
@@ -28,10 +28,40 @@
   .chain code{background:#f1f6f4;border-radius:6px;padding:2px 6px;font-size:12px;color:#0b574a}
   .chain .steps{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--muted)}
   .chain .steps span{background:var(--soft);color:var(--brand);border-radius:8px;padding:5px 10px;font-weight:600}
+  .note{background:var(--amber-bg);border:1px solid #f0d9a8;color:#7a5200;border-radius:10px;padding:11px 14px;font-size:13px;margin-bottom:18px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:22px}
+  .panel h2{font-size:17px;margin:0 0 6px}
+  .panel .hint{color:var(--muted);font-size:12.5px;margin:0 0 12px}
+  .row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+  .btn{display:inline-block;background:var(--brand);color:#fff;border:0;border-radius:9px;padding:9px 15px;font-weight:600;font-size:13px;cursor:pointer}
+  .btn:hover{text-decoration:none;opacity:.9}
+  .btn.ghost{background:var(--card);color:var(--brand);border:1px solid var(--line)}
+  .btn.sm{padding:6px 11px;font-size:12.5px}
+  .btn.gray{background:#eef2f0;color:var(--ink);border:1px solid var(--line)}
+  .btn[disabled]{opacity:.45;cursor:not-allowed}
+  input,select,textarea{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;outline:none}
+  input:focus,select:focus,textarea:focus{border-color:var(--brand)}
+  textarea{width:100%;min-height:150px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px;line-height:1.6}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}
+  .tabs button{background:#f3f7f5;border:1px solid var(--line);color:var(--muted);border-radius:9px;padding:7px 13px;font-size:13px;font-weight:600;cursor:pointer}
+  .tabs button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .mode{display:none}.mode.on{display:block}
+  .tablewrap{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}
+  th{background:#f7faf9;color:var(--muted);font-weight:600;position:sticky;top:0}
+  tr:last-child td{border-bottom:0}
+  td.todo{color:var(--amber)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}
+  .entry-grid{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+  .entry-grid table{min-width:1900px}
+  .entry-grid th{position:static}
+  .entry-grid input,.entry-grid select{width:100%;min-width:105px;padding:6px 7px;font-size:12px;border-radius:6px}
+  .entry-grid td{padding:5px 6px}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
   .cover{height:190px;background:var(--soft);display:flex;align-items:center;justify-content:center;color:var(--brand);font-size:13px;overflow:hidden}
-  .cover img{width:100%;height:100%;object-fit:cover}
+  .cover img{width:100%;height:100%;object-fit:contain}
   .cardbody{padding:15px 16px;flex:1}
   .cardhead{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
   .cardhead h3{margin:0;font-size:16px}
@@ -43,33 +73,22 @@
   .pill.wait{background:var(--amber-bg);color:var(--amber)}
   .thumbs{display:flex;gap:6px;flex-wrap:wrap;padding:0 16px 14px}
   .thumbs img{width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:pointer}
-  .thumbs img:hover{border-color:var(--brand)}
   .cardfoot{border-top:1px solid var(--line);padding:11px 16px;font-size:12.5px;color:var(--muted)}
-  h2.sec{font-size:19px;margin:30px 0 14px}
-  .tablewrap{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow-x:auto}
-  table{width:100%;border-collapse:collapse;font-size:13px}
-  th,td{text-align:left;padding:11px 13px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}
-  th{background:#f7faf9;color:var(--muted);font-weight:600}
-  tr:last-child td{border-bottom:0}
-  .note{background:var(--amber-bg);border:1px solid #f0d9a8;color:#7a5200;border-radius:10px;padding:11px 14px;font-size:13px;margin-bottom:20px}
-  .login{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:26px}
-  .login h2{margin:0 0 8px;font-size:18px}
-  .login .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
-  .btn{display:inline-block;background:var(--brand);color:#fff;border-radius:9px;padding:9px 15px;font-weight:600;font-size:13px}
-  .btn:hover{text-decoration:none;opacity:.9}
-  .btn.ghost{background:var(--card);color:var(--brand);border:1px solid var(--line)}
-  .state{padding:30px;text-align:center;color:var(--muted);background:var(--card);border:1px dashed var(--line);border-radius:14px}
+  h2.sec{font-size:19px;margin:28px 0 14px}
+  .state{padding:26px;text-align:center;color:var(--muted);background:var(--card);border:1px dashed var(--line);border-radius:14px}
+  .msg{margin-top:12px;font-size:13px;min-height:20px}
+  .msg .ok{color:var(--brand);font-weight:600}.msg .err{color:var(--red);font-weight:600}
+  .tag{display:inline-block;background:var(--soft);color:var(--brand);border-radius:6px;padding:1px 7px;font-size:11.5px;font-weight:600}
   footer{margin-top:34px;color:var(--muted);font-size:12px;border-top:1px solid var(--line);padding-top:16px}
-  @media(max-width:640px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.wrap{padding:16px 12px 50px}}
+  @media(max-width:640px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.wrap{padding:16px 12px 50px}.panel{padding:14px}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="top">
-  <meta name="referrer" content="no-referrer">
     <div>
       <h1>云南精品采购数据平台</h1>
-      <div class="sub">原名「云南特色产品 · 采购工作台」 · 四品严格顺序 · 模拟采购数据 + 资料库实拍照片 <span class="badge">前端只读视图</span></div>
+      <div class="sub">产品采购数据多种方式采集导入 · 四品严格顺序 · 实拍照片同步图集 · 前端 / 中台 / 后端打通 <span class="badge">运营数据平台</span></div>
     </div>
     <div class="nav">
       <a href="/">品牌首页</a><a href="/shop/">在线商城</a>
@@ -77,83 +96,290 @@
     </div>
   </header>
 
-  <div class="note" id="notice">数据说明：采购单为打通链路用的<b>模拟采购数据</b>（明确标注，不冒称真实进货）；实拍照片为<b>你资料库与 D 盘原图</b>，经上传接口进入网站后端。产地等未由你提供的字段一律显示「待补充」，没有编造。</div>
+  <div class="note">数据说明：采购数据按<b>真实资料原样落库</b>，产地、海拔等未提供的字段一律标注「待补充」，<b>不编造</b>；实拍照片 URL 同步进 D1 <span class="mono">product_images</span> 图集，采购模块 / 品类页 / 商城 / 运营看板即时更新。上传与删除需 owner 权限并写入审计日志。</div>
 
   <div class="stats" id="stats"></div>
 
   <div class="chain">
-    <h2>前端 / 中台 / 后端打通与配置状态</h2>
+    <h2>采集 → 网站后端 → 页面动态更新的打通链路</h2>
     <div class="steps">
-      <span>资料库 / D 盘实拍原图</span>→<span>POST /api/ops/photos/upload</span>→<span>R2 + D1 product_images</span>→<span>GET /api/store/procurement</span>→<span>本页 / 中台 / 商城 / 运营看板</span>
+      <span>产品表格直接录入</span>/<span>CSV（含表头）</span>/<span>JSON 数组</span>→<span>POST /api/ops/procurement/upload</span>→<span>D1 procurement_orders 可见列</span>→<span>product_images 图集 + product_fields 动态字段</span>→<span>品类页 / 商城 / 运营看板</span>
     </div>
-    <p style="margin:10px 0 0;color:var(--muted)">写入通道：<code>POST /api/ops/procurement/upload</code>（owner）· 字段模板：<code>GET /api/ops/procurement/template</code> · 中台视图：<code>/ops-console → 云南精品采购数据平台</code> · 权限网关：<code>opsGate</code>（写操作仅 owner，全部记 audit_log）。</p>
+    <p style="margin:10px 0 0;color:var(--muted)">字段模板：<code>GET /api/ops/procurement/template</code> · 中台视图：<code>/ops-console → 云南精品采购数据平台</code> · 权限网关：<code>opsGate</code>（写操作仅 owner）。四品严格顺序 SKU：<code id="skuOrder">COF-NUJ-001 → TEA-LC-001 → TRU-001-100g → OIL-001</code></p>
   </div>
+
+  <section class="panel" id="collect">
+    <h2>产品采购数据 · 多种方式采集与导入</h2>
+    <p class="hint" id="collectHint">表格逐行直接录入、采集表格制成 CSV（含表头）粘贴、或 JSON 数组粘贴；SKU产品名称与品类为下拉菜单，支持同品类多个品牌扩展；实拍照片 URL 多张用 | 分隔。</p>
+    <div id="lockBox">
+      <div class="row"><input id="ownerKey" type="password" placeholder="运营登录密码 / owner 访问码" style="min-width:270px"/><button class="btn" id="unlockBtn">解锁采集与导入</button><button class="btn ghost" id="eyeBtn" type="button">显示</button><a class="btn ghost" href="/ops-console">前往运营控制台</a></div>
+      <p class="hint" style="margin:10px 0 0">采集与导入、审查删除属写操作，须用 owner 凭据解锁（与运营控制台同一套权限）。未解锁时本页为只读数据视图。</p>
+    </div>
+    <div id="workBox" hidden>
+      <div class="tabs" id="modeTabs">
+        <button data-m="table" class="on">① 产品表格直接采集录入</button>
+        <button data-m="csv">② CSV（含表头）粘贴录入</button>
+        <button data-m="json">③ JSON 数组粘贴录入</button>
+      </div>
+      <div class="mode on" id="modeTable">
+        <div class="row" style="margin-bottom:10px"><button class="btn sm" id="addRow">+ 新增一行</button><button class="btn sm ghost" id="pasteRows">粘贴表格数据填入</button><button class="btn sm gray" id="clearRows">清空行</button><span class="hint" style="margin:0" id="rowCount"></span></div>
+        <div class="entry-grid"><table id="entryTable"><thead></thead><tbody></tbody></table></div>
+        <p class="hint" style="margin:10px 0 0">留空字段原样落库并标注「待补充」，不会覆盖该采购单已有的真实值。SKU 选四品主 SKU 或已在平台登记的同品类品牌；新增品牌填写「品类」即可。</p>
+      </div>
+      <div class="mode" id="modeCsv">
+        <textarea id="csvText" placeholder="采购单号,SKU,产品类别,品牌,产地,海拔,规格要点,采购状态,供应商,邮箱（电话）,认证情况,质量证书,起订量,运输方式和数量,数量,采购单价,备注,数据状态,实拍照片"></textarea>
+        <div class="row" style="margin-top:10px"><button class="btn sm ghost" id="csvTpl">下载字段模板 CSV</button><button class="btn sm ghost" id="csvFill">填入示例行</button></div>
+      </div>
+      <div class="mode" id="modeJson">
+        <textarea id="jsonText" placeholder='[{"采购单号":"PO-...","SKU":"COF-NUJ-001","产品类别":"coffee","产地":"..."}]'></textarea>
+        <div class="row" style="margin-top:10px"><button class="btn sm ghost" id="jsonFill">填入示例数组</button></div>
+      </div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="uploadBtn">上传并更新网页</button><span class="hint" style="margin:0">写入 D1 可见列 → 实拍照片进图集 → 全站页面即时更新</span></div>
+      <div class="msg" id="uploadMsg"></div>
+    </div>
+  </section>
+
+  <h2 class="sec">采购单 · 云南精品采购数据平台可见字段（严格四品顺序，可审查删除不合规记录）</h2>
+  <div class="state" id="bootState">正在从网站后端加载采购数据、可见列与实拍照片…</div>
+  <div class="tablewrap" id="orderWrap" hidden><table id="orders"><thead></thead><tbody></tbody></table></div>
 
   <h2 class="sec">四品采购数据（严格顺序）</h2>
-  <div class="state" id="bootState">正在从网站后端加载采购数据与实拍照片…</div>
   <div class="grid" id="grid"></div>
 
-  <h2 class="sec">采购单明细（模拟数据，按四品顺序）</h2>
-  <div class="tablewrap"><table id="orders"><thead><tr><th>顺序</th><th>采购单号</th><th>SKU</th><th>产品名称</th><th>品类</th><th>产地</th><th>数量</th><th>采购状态</th><th>供应商</th><th>数据状态</th></tr></thead><tbody></tbody></table></div>
-
-  <div class="login">
-    <h2>登录检查与运营管理测验</h2>
-    <p style="margin:0;color:var(--muted)">用所有者登录密码进入运营控制台 →「云南精品采购数据平台」，可查看带成本的采购单、库存存在数据、实拍照片凭证，并上传新采购数据 / 照片；写操作需 owner，agent 与 viewer 只读。</p>
-    <div class="row"><a class="btn" href="/ops-console">登录运营控制台</a><a class="btn ghost" href="/setup-password">设置我的登录密码</a><a class="btn ghost" href="/operations">查看实时运营看板</a></div>
-  </div>
-
-  <footer id="foot">XYONG · 云南精品采购数据平台 · 数据源 <span id="channel">—</span></footer>
+  <footer>XYONG · 云南精品采购数据平台 · 数据源 <span id="channel">—</span></footer>
 </div>
 <script>
 (function(){
   var API='https://apixyong.ccwu.cc';
   var LABEL={coffee:'云南精品咖啡',tea:'云南古树茶',truffle:'云南黑松露','essential-oil':'云南植物精油'};
-  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  var ORDER=['coffee','tea','truffle','essential-oil'];
+  var SKUORDER=['COF-NUJ-001','TEA-LC-001','TRU-001-100g','OIL-001'];
+  var D=null, KEY=localStorage.getItem('xyong_console_key')||'', ROLE='viewer', MODE='table';
+  var COLS=[], SKUOPT=[], CATOPT=[];
   function $(id){return document.getElementById(id)}
-  function rank(c){var i=['coffee','tea','truffle','essential-oil'].indexOf(c);return i<0?99:i}
-  fetch(API+'/api/store/procurement',{headers:{'Accept':'application/json'}})
-    .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
-    .then(function(d){
-      var cats=(d.categories||[]).slice().sort(function(a,b){return rank(a.category)-rank(b.category)});
-      var orders=(d.purchase_orders||[]).slice().sort(function(a,b){return rank(a.category)-rank(b.category)});
-      $('stats').innerHTML=[
-        ['四品品类',cats.length,''],['采购单',d.total_orders||orders.length,'模拟数据'],
-        ['实拍照片',d.total_photos||0,'资料库 / D 盘原图'],
-        ['在库单位',cats.reduce(function(s,c){return s+Number(c.on_hand||0)},0),'D1 inventory']
-      ].map(function(x){return '<div class="stat"><b>'+esc(x[0]==='四品品类'?x[0]:x[1])+'</b><span>'+esc(x[0]==='四品品类'?'严格顺序':'')+'</span></div>'}).join('').replace(/<b>(\d+)<\/b><span>严格顺序<\/span>/,'<b>$1</b><span>严格顺序：咖啡 → 茶 → 松露 → 精油</span>');
-      $('stats').innerHTML=[
-        '<div class="stat"><b>'+cats.length+'</b><span>四品品类 · 严格顺序</span></div>',
-        '<div class="stat"><b>'+(d.total_orders||orders.length)+'</b><span>采购单（模拟数据）</span></div>',
-        '<div class="stat"><b>'+(d.total_photos||0)+'</b><span>资料库实拍照片</span></div>',
-        '<div class="stat"><b>'+cats.reduce(function(s,c){return s+Number(c.on_hand||0)},0)+'</b><span>在库单位 · D1 inventory</span></div>'
-      ].join('');
-      $('bootState').style.display='none';
-      $('grid').innerHTML=cats.map(function(c,i){
-        var os=orders.filter(function(o){return o.category===c.category||o.sku===c.sku});
-        var o=os[0]||{};
-        var thumbs=(c.photos||[]).slice(0,7).map(function(u){return '<img src="'+esc(u)+'" alt="实拍" loading="lazy" onclick="this.closest(\'.card\').querySelector(\'.cover img\').src=this.src" title="点击设为封面展示">'});
-        return '<div class="card">'+
-          '<div class="cover">'+(c.cover?'<img src="'+esc(c.cover)+'" alt="'+esc(LABEL[c.category]||c.category)+' 实拍" loading="lazy">':'暂无实拍照片')+'</div>'+
-          '<div class="cardbody"><div class="cardhead"><h3>'+esc(LABEL[c.category]||c.category)+'</h3><span class="seq">第 '+(i+1)+' 品</span></div>'+
-          '<div class="meta mono">'+esc(c.sku||'—')+'</div>'+
-          '<dl class="kv">'+
-            '<dt>产地</dt><dd>'+esc(o.origin||'待补充')+'</dd>'+
-            '<dt>规格要点</dt><dd>'+esc(o.spec||'待补充')+'</dd>'+
-            '<dt>采购状态</dt><dd>'+(o.procurement_status?'<span class="pill">'+esc(o.procurement_status)+'</span>':'<span class="pill wait">待补充</span>')+'</dd>'+
-            '<dt>供应商</dt><dd>'+esc(o.supplier||'待补充')+'</dd>'+
-            '<dt>实拍照片</dt><dd>'+(c.photo_count||0)+' 张 · 资料库原图</dd>'+
-            '<dt>在库单位</dt><dd>'+(c.on_hand||0)+'</dd>'+
-          '</dl></div>'+
-          (thumbs.length?'<div class="thumbs">'+thumbs.join('')+'</div>':'')+
-          '<div class="cardfoot">采购单：'+esc(o.po_number||'—')+' · 数量 '+esc(o.quantity||0)+' '+esc(o.unit||'件')+'</div>'+
-        '</div>';
-      }).join('');
-      $('orders').querySelector('tbody').innerHTML=orders.map(function(o,i){
-        return '<tr><td>'+(i+1)+'</td><td>'+esc(o.po_number)+'</td><td>'+esc(o.sku)+'</td><td>'+esc(o.product_name||'—')+'</td><td>'+esc(LABEL[o.category]||o.category||'—')+'</td><td>'+esc(o.origin||'待补充')+'</td><td>'+esc(o.quantity)+'</td><td>'+esc(o.procurement_status||'待补充')+'</td><td>'+esc(o.supplier||'待补充')+'</td><td>'+esc(o.data_status||'—')+'</td></tr>';
-      }).join('');
-      $('channel').textContent=esc(d.channel||'—')+' · '+esc(d.platform||'云南精品采购数据平台')+'（原名 '+esc(d.former_name||'')+'）';
-    })
-    .catch(function(e){$('bootState').textContent='后端数据加载失败：'+e.message+'。请确认 API 可访问，或稍后重试。'});
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  function rank(c){var i=ORDER.indexOf(c);return i<0?99:i}
+  function skuRank(s){var i=SKUORDER.indexOf(String(s||''));return i<0?99:i}
+  function todo(v){var s=String(v==null?'':v).trim();return (!s||/待补充|待确认|待询价/i.test(s))}
+  function show(v){var s=String(v==null?'':v).trim();return todo(s)?'<span style="color:var(--amber)">待补充</span>':esc(s)}
+  function msg(t,good){$('uploadMsg').innerHTML='<span class="'+(good?'ok':'err')+'">'+esc(t)+'</span>'}
+  function hdr(){return {'Authorization':'Bearer '+KEY,'Content-Type':'application/json'}}
+  function cellVal(r,k){
+    var v=r[k];
+    if(k==='sku') return '<span class="mono">'+esc(v||'—')+'</span>';
+    if(k==='category') return esc(LABEL[v]||v||'待补充');
+    if(k==='photo_urls'){
+      var ps=Array.isArray(v)?v:String(v||'').split('|').filter(Boolean);
+      return ps.length?(ps.length+' 张 <a href="'+esc(ps[0])+'" target="_blank">查看</a>'):'<span style="color:var(--amber)">待补充</span>';
+    }
+    return todo(v)?'<span style="color:var(--amber)">待补充</span>':esc(v);
+  }
+  function renderStats(){
+    var cats=(D.categories||[]),os=(D.purchase_orders||[]);
+    $('stats').innerHTML=[
+      '<div class="stat"><b>'+cats.length+'</b><span>四品品类 · 严格顺序</span></div>',
+      '<div class="stat"><b>'+os.length+'</b><span>采购单 · 可见字段</span></div>',
+      '<div class="stat"><b>'+(D.total_photos||0)+'</b><span>实拍照片 · D1 图集</span></div>',
+      '<div class="stat"><b>'+cats.reduce(function(s,c){return s+Number(c.on_hand||0)},0)+'</b><span>在库单位 · D1 inventory</span></div>',
+      '<div class="stat"><b>'+(COLS.length||0)+'</b><span>可见列 · 扩展字段</span></div>'
+    ].join('');
+    $('skuOrder').textContent=(D.sku_order||SKUORDER).join(' → ');
+    $('channel').textContent=esc(D.channel||'—');
+  }
+  function renderOrders(){
+    var cols=COLS.length?COLS:[{key:'po_number',label:'采购单号'},{key:'sku',label:'SKU产品名称'}];
+    var ops=(ROLE==='owner')?'<th>操作</th>':'';
+    $('orders').querySelector('thead').innerHTML='<tr><th>顺序</th>'+cols.map(function(c){return '<th>'+esc(c.label)+'</th>'}).join('')+ops+'</tr>';
+    var rows=(D.purchase_orders||[]).slice().sort(function(a,b){
+      return rank(a.category)-rank(b.category)||skuRank(a.sku)-skuRank(b.sku)||String(a.po_number).localeCompare(String(b.po_number));
+    });
+    $('orders').querySelector('tbody').innerHTML=rows.map(function(o,i){
+      var del=(ROLE==='owner')?'<td><button class="btn sm ghost" data-del="'+esc(o.po_number)+'">删除</button></td>':'';
+      return '<tr><td>'+(i+1)+'</td>'+cols.map(function(c){return '<td'+(todo(o[c.key])?' class="todo"':'')+'>'+cellVal(o,c.key)+'</td>'}).join('')+del+'</tr>';
+    }).join('')||'<tr><td colspan="'+(cols.length+2)+'">暂无采购单</td></tr>';
+    $('orders').querySelectorAll('[data-del]').forEach(function(b){b.onclick=function(){delProc(b.dataset.del)}});
+    $('orderWrap').hidden=false;$('bootState').style.display='none';
+  }
+  function delProc(id){
+    if(!confirm('确认删除采购单 '+id+'？此操作会写入审计日志，用于审查清除不合规记录。'))return;
+    fetch(API+'/api/ops/procurement/'+encodeURIComponent(id),{method:'DELETE',headers:hdr()})
+      .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d}})})
+      .then(function(x){if(!x.ok)throw new Error(x.d.error||'删除失败');msg('✓ 已删除 '+id+'，正在刷新…',true);load()})
+      .catch(function(e){msg('✗ '+e.message)});
+  }
+  function renderCards(){
+    var cats=(D.categories||[]).slice().sort(function(a,b){return rank(a.category)-rank(b.category)});
+    var os=D.purchase_orders||[];
+    $('grid').innerHTML=cats.map(function(c,i){
+      var o=os.filter(function(x){return x.category===c.category||x.sku===c.sku})[0]||{};
+      var thumbs=(c.photos||[]).slice(0,7).map(function(u){return '<img src="'+esc(u)+'" alt="实拍" loading="lazy" onclick="this.closest(\'.card\').querySelector(\'.cover img\').src=this.src" title="点击设为封面展示">'});
+      return '<div class="card">'+
+        '<div class="cover">'+(c.cover?'<img src="'+esc(c.cover)+'" alt="'+esc(LABEL[c.category]||c.category)+' 实拍" loading="lazy">':'暂无实拍照片')+'</div>'+
+        '<div class="cardbody"><div class="cardhead"><h3>'+esc(LABEL[c.category]||c.category)+'</h3><span class="seq">第 '+(i+1)+' 品</span></div>'+
+        '<div class="meta mono">'+esc(c.sku||'—')+'</div>'+
+        '<dl class="kv">'+
+          '<dt>产地</dt><dd>'+show(o.origin)+'</dd>'+
+          '<dt>海拔</dt><dd>'+show(o.altitude)+'</dd>'+
+          '<dt>规格要点</dt><dd>'+show(o.spec)+'</dd>'+
+          '<dt>采购状态</dt><dd>'+(todo(o.procurement_status)?'<span class="pill wait">待补充</span>':'<span class="pill">'+esc(o.procurement_status)+'</span>')+'</dd>'+
+          '<dt>供应商</dt><dd>'+show(o.supplier)+'</dd>'+
+          '<dt>实拍照片</dt><dd>'+(c.photo_count||0)+' 张 · 资料库原图</dd>'+
+          '<dt>在库单位</dt><dd>'+(c.on_hand||0)+'</dd>'+
+        '</dl></div>'+
+        (thumbs.length?'<div class="thumbs">'+thumbs.join('')+'</div>':'')+
+        '<div class="cardfoot">采购单：'+esc(o.po_number||'—')+' · 数量 '+esc(o.quantity||0)+' '+esc(o.unit||'件')+'</div>'+
+      '</div>';
+    }).join('');
+  }
+  function entryCols(){return COLS.filter(function(c){return c.key!=='data_status'})}
+  function renderEntryHead(){
+    var cs=entryCols();
+    $('entryTable').querySelector('thead').innerHTML='<tr>'+cs.map(function(c){return '<th>'+esc(c.label)+'</th>'}).join('')+'<th>操作</th></tr>';
+  }
+  function addRow(data){
+    data=data||{};
+    var cs=entryCols(),tr=document.createElement('tr');
+    tr.innerHTML=cs.map(function(c){
+      var v=data[c.key]==null?'':String(data[c.key]);
+      if(c.key==='sku'){
+        return '<td><select data-k="sku"><option value="">选择 SKU / 产品名称</option>'+SKUOPT.map(function(o){
+          return '<option value="'+esc(o.sku)+'"'+(o.sku===v?' selected':'')+'>'+esc(o.sku)+' · '+esc(o.name)+(o.primary?'':'（'+esc(o.brand||'扩展品牌')+'）')+'</option>'}).join('')+
+          '<option value="__custom__"'+(v&&!SKUOPT.some(function(o){return o.sku===v})?' selected':'')+'>＋ 新增同品类品牌 SKU…</option></select></td>';
+      }
+      if(c.key==='category'){
+        return '<td><select data-k="category"><option value="">选择品类</option>'+CATOPT.map(function(o){
+          return '<option value="'+esc(o.slug)+'"'+(o.slug===v||o.label===v?' selected':'')+'>'+esc(o.label)+'（'+esc(o.slug)+'）</option>'}).join('')+'</select></td>';
+        }
+      return '<td><input data-k="'+esc(c.key)+'" value="'+esc(v)+'" placeholder="'+esc(todo(v)?'待补充':'')+'"/></td>';
+    }).join('')+'<td><button class="btn sm gray" data-rm="1">移除</button></td>';
+    $('entryTable').querySelector('tbody').appendChild(tr);
+    tr.querySelector('[data-rm]').onclick=function(){tr.remove();rowCount()};
+    var skuSel=tr.querySelector('[data-k="sku"]');
+    if(skuSel){skuSel.onchange=function(){
+      if(this.value==='__custom__'){
+        var v=prompt('输入新增的同品类品牌 SKU（真实数据，不编造）：');
+        if(!v){this.value='';return}
+        var op=document.createElement('option');op.value=v.trim();op.textContent=v.trim()+' · 新增品牌';
+        this.appendChild(op);this.value=op.value;
+      }
+      var o=SKUOPT.filter(function(x){return x.sku===this.value}.bind(this))[0];
+      if(o&&o.category){var cs2=tr.querySelector('[data-k="category"]');if(cs2)cs2.value=o.category}
+    }}
+    rowCount();
+  }
+  function rowCount(){$('rowCount').textContent='当前 '+$('entryTable').querySelectorAll('tbody tr').length+' 行'}
+  function collectRows(){
+    return Array.prototype.map.call($('entryTable').querySelectorAll('tbody tr'),function(tr){
+      var o={};
+      Array.prototype.forEach.call(tr.querySelectorAll('[data-k]'),function(el){
+        var v=String(el.value||'').trim();if(v)o[el.dataset.k]=v;
+      });
+      return o;
+    }).filter(function(o){return o.po_number&&o.sku});
+  }
+  function parseDelimited(text,sep){
+    var lines=String(text).replace(/^\uFEFF/,'').split(/\r?\n/).filter(function(l){return l.trim()});
+    if(lines.length<2)return [];
+    function cells(line){var out=[],cur='',q=false;
+      for(var i=0;i<line.length;i++){var ch=line[i];
+        if(ch==='"'){if(q&&line[i+1]==='"'){cur+='"';i++}else q=!q}
+        else if(ch===sep&&!q){out.push(cur);cur=''}else cur+=ch}
+      out.push(cur);return out}
+    var head=cells(lines[0]).map(function(s){return s.trim()});
+    var map={'产品名称':'product_name','采购单价':'unit_cost_cny','SKU产品名称':'sku','品类':'category'};
+    COLS.forEach(function(c){map[c.csv]=c.key;map[c.label]=c.key;map[c.key]=c.key});
+    var keys=head.map(function(h){return map[h]||h});
+    return lines.slice(1).map(function(l){var v=cells(l),o={};keys.forEach(function(k,i){if(k)o[k]=(v[i]||'').trim()});return o});
+  }
+  function upload(){
+    var payload=null;
+    if(MODE==='table'){
+      var rows=collectRows();
+      if(!rows.length){msg('✗ 请至少填写一行（采购单号 + SKU 必填）');return}
+      payload={records:rows};
+    }else if(MODE==='csv'){
+      var t=$('csvText').value.trim();if(!t){msg('✗ 请粘贴含表头的 CSV 文本');return}
+      payload={csv:t};
+    }else{
+      var j=$('jsonText').value.trim();if(!j){msg('✗ 请粘贴 JSON 数组');return}
+      try{JSON.parse(j)}catch(e){msg('✗ JSON 解析失败：'+e.message);return}
+      payload={json:j};
+    }
+    msg('采购数据上传中…');
+    fetch(API+'/api/ops/procurement/upload',{method:'POST',headers:hdr(),body:JSON.stringify(payload)})
+      .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d}})})
+      .then(function(x){
+        var d=x.d;
+        if(!x.ok)throw new Error(d.error||('HTTP 失败'));
+        var bad=(d.results||[]).filter(function(r){return !r.ok});
+        msg('✓ 已上传 '+d.succeeded+'/'+d.received+' 条；实拍照片同步图集、动态字段与页面即时更新'+(bad.length?'；失败 '+bad.length+' 条：'+bad.map(function(b){return b.error}).join(' / '):''),true);
+        load();
+      })
+      .catch(function(e){msg('✗ '+e.message)});
+  }
+  function unlock(){
+    KEY=$('ownerKey').value.trim();
+    if(!KEY){msg('✗ 请输入运营登录密码或 owner 访问码');return}
+    fetch(API+'/api/ops/diagnostics',{headers:hdr()})
+      .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d}})})
+      .then(function(x){
+        if(!x.ok)throw new Error('凭据无效或权限不足');
+        ROLE=x.d.role||'viewer';
+        if(ROLE!=='owner')throw new Error('当前角色为 '+ROLE+'，采集导入与删除需 owner');
+        localStorage.setItem('xyong_console_key',KEY);
+        $('lockBox').hidden=true;$('workBox').hidden=false;
+        $('collectHint').innerHTML='<span class="tag">owner 已解锁</span> 可采集导入、审查删除不合规记录；'+esc($('collectHint').textContent);
+        msg('✓ owner 已解锁采集与导入',true);renderOrders();
+      })
+      .catch(function(e){msg('✗ 解锁失败：'+e.message)});
+  }
+  function load(){
+    fetch(API+'/api/store/procurement',{headers:{'Accept':'application/json'}})
+      .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
+      .then(function(d){
+        D=d;COLS=d.field_columns||[];SKUOPT=d.sku_options||[];CATOPT=d.category_options||[];
+        renderStats();renderOrders();renderCards();renderEntryHead();
+        if(!$('entryTable').querySelectorAll('tbody tr').length)addRow();
+      })
+      .catch(function(e){$('bootState').textContent='后端数据加载失败：'+e.message+'。请确认 API 可访问，或稍后重试。'});
+  }
+  $('unlockBtn').onclick=unlock;
+  $('ownerKey').addEventListener('keydown',function(e){if(e.key==='Enter')unlock()});
+  $('eyeBtn').onclick=function(){var k=$('ownerKey'),s=k.type==='password';k.type=s?'text':'password';this.textContent=s?'隐藏':'显示';k.focus()};
+  $('modeTabs').querySelectorAll('button').forEach(function(b){b.onclick=function(){
+    MODE=b.dataset.m;
+    $('modeTabs').querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b)});
+    ['table','csv','json'].forEach(function(m){$('mode'+m.charAt(0).toUpperCase()+m.slice(1)).classList.toggle('on',m===MODE)});
+  }});
+  $('addRow').onclick=function(){addRow()};
+  $('clearRows').onclick=function(){$('entryTable').querySelector('tbody').innerHTML='';addRow()};
+  $('pasteRows').onclick=function(){
+    var t=prompt('粘贴表格数据（从 Excel / 表格复制，含表头，制表符或逗号分隔）：');
+    if(!t)return;
+    var sep=t.indexOf('\t')>=0?'\t':',';
+    var rows=parseDelimited(t,sep);
+    if(!rows.length){msg('✗ 未解析出数据行，请确认含表头');return}
+    $('entryTable').querySelector('tbody').innerHTML='';
+    rows.forEach(addRow);msg('✓ 已填入 '+rows.length+' 行表格数据',true);
+  };
+  $('csvTpl').onclick=function(){
+    var h=(D&&D.csv_header)||COLS.map(function(c){return c.csv}).join(',');
+    var u=URL.createObjectURL(new Blob(['\ufeff'+h+'\n'],{type:'text/csv'}));
+    var a=document.createElement('a');a.href=u;a.download='云南精品采购数据_字段模板.csv';a.click();
+  };
+  $('csvFill').onclick=function(){
+    var h=(D&&D.csv_header)||COLS.map(function(c){return c.csv}).join(',');
+    $('csvText').value=h+'\n'+'PO-TEA-001,TEA-LC-001,tea,,待补充,待补充,哈尼古树茶 / 古茶树,待询价,待补充,待补充,待补充,待补充,待补充,待补充,,,,产地/等级/供应商待补,';
+    msg('已填入示例行；产地等空值如实标注「待补充」，请改成真实数据再上传',true);
+  };
+  $('jsonFill').onclick=function(){
+    $('jsonText').value=JSON.stringify([{'采购单号':'PO-OIL-001','SKU':'OIL-001','产品类别':'essential-oil','品牌':'','产地':'待补充','海拔':'待补充','规格要点':'待补充','采购状态':'待询价','供应商':'待补充','邮箱（电话）':'待补充','认证情况':'待补充','质量证书':'待补充','起订量':'待补充','运输方式和数量':'待补充','实拍照片':''}],null,2);
+    msg('已填入示例 JSON 数组，请改成真实数据再上传',true);
+  };
+  $('uploadBtn').onclick=upload;
+  // 已保存凭据时自动尝试解锁（不改变只读页面结构）
+  if(KEY){$('ownerKey').value=KEY;unlock()}
+  load();
 })();
 </script>
 </body>
