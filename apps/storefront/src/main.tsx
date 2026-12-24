@@ -997,6 +997,7 @@ function App() {
         </span>
         <a href="/track" target="_blank" rel="noreferrer">{lang === 'zh' ? '订单查询' : 'Track Order'}</a>
         <a href="/support" target="_blank" rel="noreferrer">{lang === 'zh' ? '客服支持' : 'Support'}</a>
+        <a href="/ops-console" className="ops-entry">{lang === 'zh' ? '运营中台' : 'Ops Console'}</a>
       </footer>
     </div>
   );
