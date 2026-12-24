@@ -259,7 +259,8 @@
     var os=D.purchase_orders||[];
     $('grid').innerHTML=cats.map(function(c,i){
       var o=os.filter(function(x){return x.category===c.category||x.sku===c.sku})[0]||{};
-      var thumbs=(c.photos||[]).slice(0,7).map(function(u){return '<img src="'+esc(u)+'" alt="实拍" loading="lazy" onclick="this.closest(\'.card\').querySelector(\'.cover img\').src=this.src" title="点击设为封面展示">'});
+      var thumbs=(c.photos||[]).filter(function(u){return u&&!/\/assets\//i.test(u)&&!/\.html?($|\?)/i.test(u)}).slice(0,7)
+        .map(function(u){return '<img src="'+esc(u)+'" alt="实拍" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" onclick="var t=this.closest(\'.card\').querySelector(\'.cover img\');if(t)t.src=this.src" title="点击设为封面展示">'});
       return '<div class="card">'+
         '<div class="cover">'+(c.cover?'<img src="'+esc(c.cover)+'" alt="'+esc(LABEL[c.category]||c.category)+' 实拍" loading="lazy">':'暂无实拍照片')+'</div>'+
         '<div class="cardbody"><div class="cardhead"><h3>'+esc(LABEL[c.category]||c.category)+'</h3><span class="seq">第 '+(i+1)+' 品</span></div>'+
