@@ -1738,7 +1738,7 @@ export default {
       const categories = CATEGORY_ORDER.map(c => {
         const cp = photos.filter((x: any) => x.category === c);
         return {
-          category: c, sku: (cp[0] || {}).sku || '', photo_count: cp.length,
+          category: c, sku: showSku((cp[0] || {}).sku || '') || SKU_ORDER[catRank(c)] || '', photo_count: cp.length,
           cover: (cp.find((x: any) => x.is_cover) || cp[0] || {}).image_url || '',
           photos: cp.map((x: any) => x.image_url),
           on_hand: (inv.results || []).filter((x: any) => x.category === c).reduce((s: number, x: any) => s + Number(x.on_hand || 0), 0),
