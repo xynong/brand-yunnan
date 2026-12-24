@@ -17,6 +17,9 @@ header .sp{flex:1}header .meta{color:var(--muted);font-size:12px}
 .login{max-width:420px;margin:12vh auto;background:#fff;border:1px solid var(--line);border-radius:14px;padding:30px;box-shadow:0 8px 30px rgba(16,32,48,.06)}
 .login h1{font-size:20px;margin:0 0 6px}.login p{color:var(--muted);font-size:13px;margin:0 0 20px}
 input,select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+.pwd-wrap{position:relative}.pwd-wrap input{padding-right:68px}
+.eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--brand);cursor:pointer;font-size:12px;padding:6px 9px;line-height:1.2;border-radius:6px}
+.eye:hover{background:var(--brand2)}
 textarea{min-height:80px;resize:vertical}label{display:block;font-size:12px;color:var(--muted);margin:10px 0 5px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px;border:1px solid var(--brand);background:var(--brand);color:#fff;border-radius:8px;cursor:pointer;white-space:nowrap}
 .btn.ghost{background:#fff;color:var(--brand)}.btn.sm{padding:5px 10px;font-size:12px}.btn.gray{background:#fff;color:var(--muted);border-color:var(--line)}
@@ -53,7 +56,10 @@ tr:hover td{background:#fafcfb}.mono{font-family:ui-monospace,Consolas,monospace
   <h1>XYONG 运营控制台</h1>
   <p>前端 · 中台 · 后端一体化运营。用登录密码即可进入（owner 权限），也可粘贴分级访问码。</p>
   <label>登录密码 / 访问码</label>
-  <input type="password" id="key" placeholder="登录密码，或 XYONG-OWNER-… 访问码" autocomplete="current-password"/>
+  <div class="pwd-wrap">
+    <input type="password" id="key" placeholder="登录密码，或 XYONG-OWNER-… 访问码" autocomplete="current-password"/>
+    <button type="button" class="eye" id="eyeKey" aria-label="显示或隐藏密码">显示</button>
+  </div>
   <div style="margin-top:18px"><button class="btn" id="doLogin" style="width:100%">登录控制台</button></div>
   <div style="margin-top:10px"><a href="/setup-password" style="display:block;text-align:center;padding:9px;border:1px solid #f3d9a8;background:#fffaf0;color:#b45309;border-radius:8px;font-size:13px;font-weight:600">忘记密码？用 owner 访问码自助重置 →</a></div>
   <p style="margin-top:14px;font-size:12px" id="loginMsg"></p>
@@ -146,6 +152,7 @@ async function login(){
   finally{btn.disabled=false;btn.textContent='登录控制台'}
 }
 $('doLogin').onclick=login;$('key').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
+$('eyeKey').onclick=function(){const k=$('key');const show=k.type==='password';k.type=show?'text':'password';this.textContent=show?'隐藏':'显示';k.focus()};
 $('logout').onclick=()=>{localStorage.removeItem('xyong_console_key');location.reload()};
 
 function boot(){
@@ -447,9 +454,10 @@ VIEWS.access=async()=>{
    '<p class="note">'+esc(a.policy)+'</p>'+
    panel('访问码',table(['名称','角色','密钥（脱敏）','状态','最后使用','操作'],(a.keys||[]).map(x=>[esc(x.name),badge(x.role),'<span class="mono">'+esc(x.masked)+'</span>',x.active?'有效':'已停用',esc(x.last_used_at||'—'),btn('停用',()=>window.revoke(x.id),'sm gray')]),'无密钥')+
     '<div class="row"><input id="nk_name" placeholder="密钥名称" style="min-width:170px"/><select id="nk_role" style="min-width:120px"><option>viewer</option><option>agent</option><option>owner</option></select>'+btn('新增密钥',()=>window.newKey(),'sm')+'</div>')+
-   panel('登录密码（owner 自助管理，无需 Cloudflare D1）','<div class="row"><input type="password" id="rot" placeholder="新登录密码（至少 8 位）" style="min-width:220px"/>'+btn('更换',()=>window.rotate(),'sm')+btn('查看当前密码',()=>window.showPwd(),'sm ghost')+'</div><div id="pwdMsg"></div><p class="note">登录密码等同于 owner 权限，新旧两个控制台入口通用；分级访问码优先于密码。忘记密码时，用 owner 访问码登录后在「查看当前密码」找回，或直接更换。点击按钮后结果会直接显示在下方。</p>')+
+   panel('登录密码（owner 自助管理，无需 Cloudflare D1）','<div class="row"><span class="pwd-wrap" style="display:inline-block"><input type="password" id="rot" placeholder="新登录密码（至少 8 位）" style="min-width:220px"/><button type="button" class="eye" id="eyeRot" aria-label="显示或隐藏密码">显示</button></span>'+btn('更换',()=>window.rotate(),'sm')+btn('查看当前密码',()=>window.showPwd(),'sm ghost')+'</div><div id="pwdMsg"></div><p class="note">登录密码等同于 owner 权限，新旧两个控制台入口通用；分级访问码优先于密码。忘记密码时，用 owner 访问码登录后在「查看当前密码」找回，或直接更换。点击按钮后结果会直接显示在下方。</p>')+
    panel('审计日志',table(['时间','操作者','角色','动作','路径','详情'],(lg.logs||[]).map(x=>[esc(x.created_at),esc(x.actor),badge(x.role),esc(x.action),'<span class="mono">'+esc(x.path)+'</span>',esc(x.detail||'')]),'暂无审计记录'),'最近 200 条')+
    panel('基础设施',table(['项目','值'],[['Worker 版本',d.version],['D1 数据库',d.d1&&d.d1.database],['表数量',d.d1&&d.d1.table_count],['R2 存储',d.r2&&d.r2.bucket],['引导接口',d.access&&d.access.bootstrap_consumed?'已关闭':'待消费']]));
+  const er=$('eyeRot');if(er)er.onclick=function(){const r=$('rot');const show=r.type==='password';r.type=show?'text':'password';this.textContent=show?'隐藏':'显示';r.focus()};
 };
 
 if(KEY){$('key').value=KEY;login()}
