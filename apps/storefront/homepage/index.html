@@ -347,10 +347,12 @@ footer{background:var(--ink);color:#E8E5DD;padding:70px 0 28px}
     grid.innerHTML=d.categories.map(function(c,i){
       var num=('0'+(i+1)).slice(-2);
       var copy=(lang==='zh'?c.ad_zh:c.ad_en)||{};
-      var origin=c.origin||(lang==='zh'?'产地数据待补充':'Origin data to be supplied');
-      var tags=[c.unit,c.weight].filter(Boolean).join(' ')+' · USD '+c.price_usd;
+      var origin=c.origin||(lang==='zh'?'云南 · 原产地直采':'Yunnan · Direct sourcing');
+      var specField=(c.display_fields||[]).filter(function(f){return f.key==='spec'})[0];
+      var specTxt=specField?(lang==='en'?(specField.value_en||specField.value_zh):(specField.value_zh||specField.value_en)):[c.unit,c.weight].filter(Boolean).join(' ');
+      var tags=[specTxt,specTxt?'USD '+c.price_usd:null].filter(Boolean).join(' · ');
       // 客户侧只展示合规真实字段，不含中台来源/素材/API 等内部设置字段；字段数量随数据增减
-      var flds=(c.display_fields||[]).filter(function(f){return f.group!=='origin'}).slice(0,3)
+      var flds=(c.display_fields||[]).filter(function(f){return f.group!=='origin'&&f.group!=='spec'}).slice(0,3)
         .map(function(f){return '<span>'+esc(lang==='en'?(f.value_en||f.value_zh):(f.value_zh||f.value_en))+'</span>'}).join('');
       return "<a class='pcard reveal in' href='"+esc(c.links&&c.links.detail_page)+"'>"
         +"<div class='visual'><img src='"+esc(c.hero)+"' alt='"+esc(c.category_label)+"' loading='lazy' referrerPolicy='no-referrer' onerror=\"this.style.display='none'\"></div>"
