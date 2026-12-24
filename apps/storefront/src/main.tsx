@@ -327,7 +327,6 @@ function AdCreative({ slot, lang, fallbackSrc, photos, alt }: {
   ].filter(Boolean) as string[]));
   const [active, setActive] = useState(0);
   const [bad, setBad] = useState<string[]>([]);
-  const copy = slot ? (lang === 'en' ? slot.ad_en : slot.ad_zh) : null;
   const current = list[active];
   const allBad = !!list.length && list.every(u => bad.includes(u));
   const onImgError = () => {
@@ -336,44 +335,13 @@ function AdCreative({ slot, lang, fallbackSrc, photos, alt }: {
     const next = list.map((u, i) => ({ u, i })).find(x => x.u !== current && !bad.includes(x.u));
     if (next) setActive(next.i);
   };
-  const detail = slot?.links?.detail_page || `/product.html?sku=${encodeURIComponent(slot?.sku || '')}`;
+  // 主视觉为完整设计海报（自带标题/副标题/画面），直接完整展示，不叠加文字层，避免文字重叠与裁切
   return (
     <div className={'ad-creative' + (slot ? ' ad-' + slot.slug : '')}>
       {current && !allBad ? (
         <img className="ad-visual" src={imageSrc(current)} alt={alt} referrerPolicy="no-referrer" onError={onImgError} />
       ) : (
         <span className="product-image-fallback">{alt}</span>
-      )}
-      <div className="ad-shade" />
-      {copy && slot?.enabled !== false && (
-        <div className="ad-copy">
-          <span className="ad-eyebrow">{copy.eyebrow}</span>
-          <strong className="ad-headline">{copy.headline}</strong>
-          <span className="ad-subline">{copy.subline}</span>
-          <span className="ad-tag">{slot?.price_usd ? `US$${Number(slot.price_usd).toFixed(2)}` : ''}</span>
-          <a className="ad-cta" href={detail}>{lang === 'zh' ? '查看详情 · 询价下单' : 'View details · Inquire & Order'} →</a>
-        </div>
-      )}
-      {list.length > 1 && (
-        <div className="photo-strip">
-          {list.map((u, i) => (
-            <button
-              type="button"
-              key={u}
-              className={i === active ? 'active' : ''}
-              onClick={() => setActive(i)}
-              aria-label={`${alt} · ${lang === 'zh' ? '实拍' : 'photo'} ${i + 1}`}
-            >
-              <img
-                src={imageSrc(u)}
-                alt=""
-                loading="lazy"
-                referrerPolicy="no-referrer"
-                onError={(e) => { e.currentTarget.parentElement!.style.display = 'none'; }}
-              />
-            </button>
-          ))}
-        </div>
       )}
     </div>
   );
@@ -840,7 +808,6 @@ function App() {
                         </>
                       )}
                     </div>
-                    {copy.spec && <p className="spec">{copy.spec}</p>}
                     <div className="buy">
                       <strong>{money(product.price_usd, product.currency)}</strong>
                       <button disabled={!canAdd(product)} onClick={() => add(product)}>
