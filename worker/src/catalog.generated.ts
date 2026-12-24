@@ -33,8 +33,8 @@ export const FOUR_CATEGORIES = [
 export const SEED_PRODUCTS: CatalogProduct[] = [
   {
     "sku": "COF-NUJ-001",
-    "name": "云南精品咖啡 · 铁皮卡水洗",
-    "name_en": "Yunnan Specialty Coffee · Typica Washed",
+    "name": "云南精品咖啡",
+    "name_en": "Yunnan Specialty Coffee",
     "category": "coffee",
     "origin": "云南省怒江州泸水市云蔓庄园，海拔 1500m",
     "origin_en": "Yunman Estate, Lushui, Nujiang, Yunnan",
