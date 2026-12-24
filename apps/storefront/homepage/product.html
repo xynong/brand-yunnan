@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang='zh-CN'>
+<html lang='en'>
 <head>
   <meta name="referrer" content="no-referrer">
 <meta charset='UTF-8'>
@@ -58,14 +58,9 @@ footer a:hover{color:var(--clay)}
   <meta name="referrer" content="no-referrer"><div class='wrap nav'>
   <a class='brand' href='/'>XYONG <em>云南精品园</em></a>
   <div class='navlinks'>
-    <a href='/shop/'>全部商品</a>
-    <a href='/product.html?sku=COF-NUJ-001'>精品咖啡</a>
-    <a href='/product.html?sku=TEA-LC-001'>古树茶</a>
-    <a href='/product.html?sku=TRU-001-100g'>黑松露</a>
-    <a href='/product.html?sku=SKU-1793888955283'>植物精油</a>
-    <a href='/track'>订单查询</a>
-    <a href='/support'>客服支持</a>
-    <button class='btn' id='langBtn' type='button' style='padding:5px 12px'>EN</button>
+    <a href='/track' data-zh='订单查询' data-en='Track Order'>Track Order</a>
+    <a href='/support' data-zh='客服支持' data-en='Support'>Support</a>
+    <button class='btn' id='langBtn' type='button' style='padding:5px 12px'>中文</button>
   </div>
 </div></header>
 
@@ -118,13 +113,14 @@ footer a:hover{color:var(--clay)}
 <script>
 (function(){
   var API='https://apixyong.ccwu.cc';
-  var lang=(function(){try{return localStorage.getItem('xyong_lang')||'zh'}catch(e){return 'zh'}})();
+  var lang=(function(){try{return localStorage.getItem('xyong_lang2')||'en'}catch(e){return 'en'}})();
   var sku=new URLSearchParams(location.search).get('sku')||'COF-NUJ-001';
   var cur=null, photos=[], active=0;
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function T(zh,en){return lang==='zh'?zh:en}
   function render(c){
     cur=c;
+    document.querySelectorAll('.navlinks a[data-zh][data-en]').forEach(function(a){a.textContent=a.getAttribute('data-'+lang)});
     document.title=c.category_label+' · XYONG 云南精品园';
     document.getElementById('crumbName').textContent=c.category_label;
     var copy=lang==='en'?(c.ad_en||{}):(c.ad_zh||{});
@@ -161,7 +157,7 @@ footer a:hover{color:var(--clay)}
     document.getElementById('inqDesc').textContent=T('按 OPC 运营中枢 SOP-01 / 客服 Agent 定义，XYONG 以询单为主，接到询单后 24 小时内跟进并给出产品与报价信息。','Per OPC SOP-01 / Customer Care Agent, XYONG is inquiry-led: we follow up within 24 hours with product and pricing information.');
   }
   function setImg(i){active=i;document.getElementById('mainImg').src=photos[i];Array.prototype.forEach.call(document.querySelectorAll('#strip button'),function(b){b.className=Number(b.getAttribute('data-i'))===i?'on':''})}
-  document.getElementById('langBtn').onclick=function(){lang=lang==='zh'?'en':'zh';try{localStorage.setItem('xyong_lang',lang)}catch(e){}document.getElementById('langBtn').textContent=lang==='zh'?'EN':'中文';if(cur)render(cur)};
+  document.getElementById('langBtn').onclick=function(){lang=lang==='zh'?'en':'zh';try{localStorage.setItem('xyong_lang2',lang)}catch(e){}document.getElementById('langBtn').textContent=lang==='zh'?'EN':'中文';if(cur)render(cur)};
   document.getElementById('langBtn').textContent=lang==='zh'?'EN':'中文';
   document.getElementById('inqForm').onsubmit=function(e){
     e.preventDefault();var f=e.target,msg=document.getElementById('msg');

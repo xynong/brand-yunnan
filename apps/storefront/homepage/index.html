@@ -1,17 +1,17 @@
 <!doctype html>
-<html lang='zh-CN'>
+<html lang='en'>
 <head>
   <meta name="referrer" content="no-referrer">
 <meta charset='UTF-8'>
 <meta name='viewport' content='width=device-width, initial-scale=1'>
-<title>XYONG 云南精品园 | 每一品，都是一座山的风土</title>
-<meta name='description' content='XYONG 云南精品园：云南精品咖啡、古树茶、黑松露、植物香氛四座山的直采精选。北纬 25° 火山灰庄园，杯测 89 分，批次可溯，面向全球的跨境电商独立站。'>
+<title>XYONG Yunnan Specialty Garden | Every Taste, Born of One Mountain</title>
+<meta name='description' content='XYONG Yunnan Specialty Garden: direct sourcing of Yunnan specialty coffee, ancient tree tea, black truffle and botanical essential oils. 25° N volcanic-ash estate, 89+ cupping, batch traceable, cross-border DTC.'>
 <meta name='theme-color' content='#F7F2EA'>
 <link rel='canonical' href='https://xyong.ccwu.cc/'>
 <meta property='og:type' content='website'>
-<meta property='og:site_name' content='XYONG 云南精品园'>
-<meta property='og:title' content='XYONG 云南精品园 | 每一品，都是一座山的风土'>
-<meta property='og:description' content='四座山，四种收成。高山直采、批次可溯，从云南到世界。'>
+<meta property='og:site_name' content='XYONG Yunnan Specialty Garden'>
+<meta property='og:title' content='XYONG Yunnan Specialty Garden | Every Taste, Born of One Mountain'>
+<meta property='og:description' content='Four mountains, four harvests. Highland direct sourcing, batch traceable, from Yunnan to the world.'>
 <meta property='og:url' content='https://xyong.ccwu.cc/'>
 <meta property='og:image' content='https://xyong.ccwu.cc/assets/hero-yunnan-ranges.webp'>
 <link rel='icon' type='image/svg+xml' href='/favicon.svg'>
@@ -183,17 +183,12 @@ footer{background:var(--ink);color:#E8E5DD;padding:70px 0 28px}
       <span>XYONG <em data-zh='云南精品园' data-en='YUNNAN SPECIALTY GARDEN'>云南精品园</em></span>
     </a>
     <nav class='links' id='navlinks'>
-      <a href='/shop/' data-zh='全部商品' data-en='Shop All'>全部商品</a>
-      <a href='/product.html?sku=COF-NUJ-001' data-zh='精品咖啡' data-en='Coffee'>精品咖啡</a>
-      <a href='/product.html?sku=TEA-LC-001' data-zh='古树茶' data-en='Ancient Tea'>古树茶</a>
-      <a href='/product.html?sku=TRU-001-100g' data-zh='黑松露' data-en='Truffle'>黑松露</a>
-      <a href='/product.html?sku=SKU-1793888955283' data-zh='植物精油' data-en='Essential Oil'>植物精油</a>
-      <a href='/track' data-zh='订单查询' data-en='Track Order'>订单查询</a>
-      <a href='/support' data-zh='客服支持' data-en='Support'>客服支持</a>
+      <a href='/track' data-zh='订单查询' data-en='Track Order'>Track Order</a>
+      <a href='/support' data-zh='客服支持' data-en='Support'>Support</a>
     </nav>
     <div class='nav-right'>
-      <div class='lang' role='group' aria-label='Language'><button data-set-lang='zh' class='on'>中文</button><button data-set-lang='en'>EN</button></div>
-      <a class='btn solid' href='/shop/' data-zh='立即选购' data-en='Shop Now' style='padding:9px 18px'>立即选购</a>
+      <div class='lang' role='group' aria-label='Language'><button data-set-lang='zh'>中文</button><button data-set-lang='en' class='on'>EN</button></div>
+      <a class='btn solid' href='/shop/' data-zh='立即选购' data-en='Shop Now' style='padding:9px 18px'>Shop Now</a>
       <button class='burger' id='burger' aria-label='Menu'><span></span><span></span><span></span></button>
     </div>
   </div>
@@ -323,7 +318,7 @@ footer{background:var(--ink);color:#E8E5DD;padding:70px 0 28px}
 <script>
 (function(){
   var API='https://apixyong.ccwu.cc';
-  var lang=localStorage.getItem('xyong_lang')||'zh';
+  var lang=localStorage.getItem('xyong_lang2')||'en';
   function applyLang(l){
     lang=l;document.documentElement.lang=(l==='zh'?'zh-CN':'en');
     document.querySelectorAll('[data-zh][data-en]').forEach(function(el){
@@ -332,7 +327,7 @@ footer{background:var(--ink);color:#E8E5DD;padding:70px 0 28px}
       else el.textContent=t;
     });
     document.querySelectorAll('.lang button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-set-lang')===l)});
-    try{localStorage.setItem('xyong_lang',l)}catch(e){}
+    try{localStorage.setItem('xyong_lang2',l)}catch(e){}
   }
   applyLang(lang);
   document.querySelectorAll('.lang button').forEach(function(b){b.addEventListener('click',function(){applyLang(b.getAttribute('data-set-lang'))})});
