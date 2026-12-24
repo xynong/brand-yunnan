@@ -3,112 +3,136 @@
 <head>
   <meta name="referrer" content="no-referrer">
 <meta charset='UTF-8'>
-<meta name='viewport' content='width=device-width, initial-scale=1'>
+<meta name='viewport' content='width=device-width, initial-scale=1, viewport-fit=cover'>
 <title>产品详情 · XYONG 云南精品园</title>
-<meta name='description' content='XYONG 云南精品园四品产品详情：统一主视觉、实拍图集、产地、工艺、风味、规格与询价下单。'>
+<meta name='description' content='XYONG 云南精品园：云南原产地直采精品，真实实拍、产地可溯源、合规认证，支持在线询单与下单。'>
 <link rel='icon' type='image/svg+xml' href='/favicon.svg'>
 <style>
 :root{--sand:#F7F2EA;--paper:#FFFDF9;--ink:#17231F;--forest:#1E3B33;--clay:#B4653A;--gold:#C9A227;--muted:#6C7269;--line:rgba(23,35,31,.14);--serif:Georgia,'Noto Serif SC','Songti SC',serif;--sans:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
-*{box-sizing:border-box}body{margin:0;background:var(--sand);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.75}a{color:inherit;text-decoration:none}h1,h2,h3,h4{font-family:var(--serif);font-weight:500;margin:0;line-height:1.25}
-.wrap{width:min(1180px,92vw);margin:0 auto}
-header{border-bottom:1px solid var(--line);background:rgba(255,253,249,.94);position:sticky;top:0;z-index:20;backdrop-filter:blur(10px)}
+*{box-sizing:border-box}body{margin:0;background:var(--sand);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.7;-webkit-font-smoothing:antialiased;padding-bottom:env(safe-area-inset-bottom)}
+a{color:inherit;text-decoration:none}h1,h2,h3,h4{font-family:var(--serif);font-weight:500;margin:0;line-height:1.25}
+.wrap{width:min(1140px,92vw);margin:0 auto}
+header{border-bottom:1px solid var(--line);background:rgba(255,253,249,.94);position:sticky;top:0;z-index:20;backdrop-filter:blur(12px)}
 .nav{display:flex;justify-content:space-between;align-items:center;padding:14px 0;gap:16px;flex-wrap:wrap}
-.brand{font-family:var(--serif);font-size:20px;font-weight:600;letter-spacing:.06em}.brand em{font-style:normal;font-family:var(--sans);font-size:11px;letter-spacing:.18em;color:var(--muted);margin-left:8px}
-.navlinks{display:flex;gap:16px;align-items:center;font-size:12.5px;flex-wrap:wrap}.navlinks a{color:var(--muted)}.navlinks a:hover{color:var(--clay)}
-.btn{display:inline-block;padding:10px 20px;border:1px solid var(--forest);font-size:12.5px}.btn.solid{background:var(--forest);color:#fff}
-.crumb{font-size:11.5px;color:var(--muted);padding:18px 0 0}.crumb a:hover{color:var(--clay)}
-.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:42px;padding:26px 0 54px}
-@media(max-width:900px){.hero{grid-template-columns:1fr;gap:24px}}
-.visual{background:var(--paper);border:1px solid var(--line);position:relative}
-.visual .main{width:100%;height:430px;object-fit:cover;display:block;background:#e9e4da}
-.visual .badge{position:absolute;top:14px;left:14px;background:rgba(30,59,51,.88);color:#fff;font-size:11px;padding:5px 12px;border-radius:20px}
+.brand{font-family:var(--serif);font-size:20px;font-weight:600;letter-spacing:.06em;display:flex;align-items:center;gap:10px}.brand em{font-style:normal;font-family:var(--sans);font-size:11px;letter-spacing:.16em;color:var(--muted)}
+.navlinks{display:flex;gap:18px;align-items:center;font-size:13px}.navlinks a{color:var(--muted)}.navlinks a:hover{color:var(--clay)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 22px;border:1px solid var(--forest);font-size:13px;font-weight:600;letter-spacing:.03em;cursor:pointer;background:transparent;color:var(--forest);transition:.25s}
+.btn:hover{background:var(--forest);color:#fff}.btn.solid{background:var(--forest);color:#fff}.btn.solid:hover{background:var(--clay);border-color:var(--clay)}
+.crumb{font-size:12px;color:var(--muted);padding:16px 0 4px}.crumb a:hover{color:var(--clay)}
+/* 移动优先：单列堆叠 */
+.hero{display:grid;grid-template-columns:1fr;gap:26px;padding:20px 0 40px}
+.visual{background:var(--paper);border:1px solid var(--line);position:relative;border-radius:4px;overflow:hidden}
+.visual .main{width:100%;aspect-ratio:2/3;max-height:74vh;object-fit:contain;display:block;background:#efe9dc}
 .strip{display:flex;gap:8px;flex-wrap:wrap;padding:12px;background:var(--paper);border:1px solid var(--line);border-top:0}
-.strip button{width:66px;height:66px;padding:0;border:2px solid transparent;border-radius:6px;overflow:hidden;cursor:pointer;background:#eee;opacity:.8}
+.strip button{width:60px;height:60px;padding:0;border:2px solid transparent;border-radius:6px;overflow:hidden;cursor:pointer;background:#eee;opacity:.82;flex:none}
 .strip button.on{border-color:var(--clay);opacity:1}.strip img{width:100%;height:100%;object-fit:cover;display:block}
-.eyebrow{font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--clay);font-weight:700}
-h1{font-size:clamp(28px,3.6vw,44px);margin:14px 0 8px}
-.sub{color:var(--muted);font-size:13px}
-.price{font-family:var(--serif);font-size:32px;color:var(--forest);margin:18px 0 4px}
-.meta{font-size:12px;color:var(--muted);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 0;margin:18px 0}
-.meta div{display:flex;gap:10px;padding:3px 0}.meta b{font-weight:600;min-width:70px;color:var(--ink)}
-.cta-row{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0 8px}
+.eyebrow{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--clay);font-weight:700}
+h1{font-size:clamp(28px,6vw,44px);margin:12px 0 8px}
+.sub{color:var(--muted);font-size:14px}
+.price{font-family:var(--serif);font-size:34px;color:var(--forest);margin:16px 0 2px}
+.price small{font-size:13px;font-family:var(--sans);color:var(--muted);margin-left:6px}
+.spec-line{font-size:13px;color:var(--muted)}
+.trust-row{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.trust{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--forest);background:rgba(30,59,51,.07);border:1px solid rgba(30,59,51,.14);padding:5px 11px;border-radius:99px}
+.trust b{color:var(--clay)}
+.cta-row{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 6px}
+.cta-row .btn{flex:1;min-width:150px}
 .note{font-size:11.5px;color:var(--muted)}
-.sections{padding:34px 0 60px;border-top:1px solid var(--line)}
-.sections h2{font-size:26px;margin-bottom:6px}.sections .lead{color:var(--muted);font-size:12.5px;margin-bottom:26px}
-.sop{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
-@media(max-width:900px){.sop{grid-template-columns:1fr 1fr}}@media(max-width:560px){.sop{grid-template-columns:1fr}}
-.sop .c{background:var(--paper);border:1px solid var(--line);padding:18px}
-.sop .c .k{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--clay);font-weight:700}
-.sop .c h3{font-size:18px;margin:8px 0}.sop .c p{font-size:12px;color:var(--muted);margin:0}
-.todo{color:var(--clay)}
-.inquiry{background:var(--paper);border:1px solid var(--line);padding:26px;margin-top:30px}
-.inquiry h3{font-size:20px;margin-bottom:6px}.inquiry p{font-size:12px;color:var(--muted)}
-.inquiry form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
-@media(max-width:640px){.inquiry form{grid-template-columns:1fr}}
-.inquiry input,.inquiry textarea{width:100%;padding:10px 12px;border:1px solid var(--line);background:#fff;font-size:13px;font-family:var(--sans)}
-.inquiry textarea{grid-column:1/-1;min-height:80px;resize:vertical}
-.inquiry button{grid-column:1/-1;justify-self:start}
-#msg{font-size:12px;color:var(--forest);margin-top:12px}
-footer{border-top:1px solid var(--line);padding:28px 0 40px;font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+/* 动态字段：按分组卡片展示，字段数随数据增减 */
+.facts{border-top:1px solid var(--line);margin-top:26px;padding-top:22px}
+.facts h2{font-size:22px;margin-bottom:4px}
+.group{margin-top:20px}
+.group h3{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--clay);font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.group h3:before{content:'';width:20px;height:1px;background:var(--clay)}
+.field-grid{display:grid;grid-template-columns:1fr;gap:8px}
+.field{display:flex;gap:12px;justify-content:space-between;align-items:baseline;background:var(--paper);border:1px solid var(--line);padding:10px 14px;font-size:13.5px}
+.field .k{color:var(--muted);font-size:12px;flex:none}
+.field .v{color:var(--ink);font-weight:500;text-align:right;word-break:break-word}
+.field.compliance .v{color:var(--forest)}
+/* 询单下单 */
+.inquiry{background:var(--paper);border:1px solid var(--line);padding:22px 18px;margin:34px 0 10px;border-radius:4px}
+.inquiry h3{font-size:21px;margin-bottom:6px}.inquiry p{font-size:12.5px;color:var(--muted)}
+.inquiry form{display:grid;grid-template-columns:1fr;gap:10px;margin-top:16px}
+.inquiry input,.inquiry textarea{width:100%;padding:12px 13px;border:1px solid var(--line);background:#fff;font-size:15px;font-family:var(--sans);border-radius:3px}
+.inquiry button{width:100%}
+#msg{font-size:12.5px;color:var(--forest);margin-top:12px;min-height:18px}
+footer{border-top:1px solid var(--line);padding:26px 0 60px;font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
 footer a:hover{color:var(--clay)}
+/* 手机底部固定下单栏 */
+.mobar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(255,253,249,.97);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:10px 4vw calc(10px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;box-shadow:0 -4px 18px rgba(23,35,31,.06)}
+.mobar .mp{font-family:var(--serif);font-size:22px;color:var(--forest);white-space:nowrap}
+.mobar .btn{flex:1;margin:0}
+@media(min-width:760px){
+  .hero{grid-template-columns:1fr 1.05fr;gap:44px;padding:30px 0 60px;align-items:start}
+  .visual .main{max-height:none}
+  .field-grid{grid-template-columns:1fr 1fr}
+  .inquiry{padding:28px}
+  .inquiry form{grid-template-columns:1fr 1fr}
+  .inquiry button{grid-column:1/-1;width:auto;justify-self:start}
+  .mobar{display:none}
+  footer{padding-bottom:40px}
+}
 </style>
 </head>
 <body>
 <header>
   <meta name="referrer" content="no-referrer"><div class='wrap nav'>
-  <a class='brand' href='/'>XYONG <em>云南精品园</em></a>
+  <a class='brand' href='/'><svg width='26' height='26' viewBox='0 0 30 30' fill='none' aria-hidden='true'><path d='M3 22 L11 9 L16 16 L20 11 L27 22' stroke='#B4653A' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/><path d='M6 26 H24' stroke='#1E3B33' stroke-width='1.4' stroke-linecap='round'/><circle cx='15' cy='5' r='1.6' fill='#C9A227'/></svg>XYONG <em data-zh='云南精品园' data-en='YUNNAN SPECIALTY GARDEN'>云南精品园</em></a>
   <div class='navlinks'>
     <a href='/track' data-zh='订单查询' data-en='Track Order'>Track Order</a>
     <a href='/support' data-zh='客服支持' data-en='Support'>Support</a>
-    <button class='btn' id='langBtn' type='button' style='padding:5px 12px'>中文</button>
+    <button class='btn' id='langBtn' type='button' style='padding:5px 13px'>中文</button>
   </div>
 </div></header>
 
 <div class='wrap'>
-  <div class='crumb'><a href='/'>品牌首页</a> / <a href='/shop/'>在线商城</a> / <span id='crumbName'>产品详情</span></div>
-  <div class='hero' id='heroBox'>
+  <div class='crumb'><a href='/' data-zh='首页' data-en='Home'>Home</a> / <span id='crumbName'>产品详情</span></div>
+  <div class='hero'>
     <div>
-      <div class='visual'><img class='main' id='mainImg' alt='产品主视觉'><span class='badge' id='heroBadge'>统一主视觉</span></div>
+      <div class='visual'><img class='main' id='mainImg' alt='产品实拍'></div>
       <div class='strip' id='strip'></div>
     </div>
     <div>
       <div class='eyebrow' id='eyebrow'>XYONG · YUNNAN SPECIALTY GARDEN</div>
-      <h1 id='title'>产品详情加载中…</h1>
+      <h1 id='title'>产品加载中…</h1>
       <div class='sub' id='subline'></div>
       <div class='price' id='price'></div>
-      <div class='sub' id='skuLine'></div>
-      <div class='meta' id='meta'></div>
+      <div class='spec-line' id='specLine'></div>
+      <div class='trust-row' id='trustRow'></div>
       <div class='cta-row'>
         <a class='btn solid' href='#inquiry' id='inquireBtn'>询价下单 / Inquire &amp; Order</a>
-        <a class='btn' id='cartBtn' href='/shop/'>加入购物车</a>
+        <a class='btn' id='cartBtn' href='/shop/'>进入商城 / Shop</a>
       </div>
-      <p class='note' id='heroNote'>主视觉与实拍图集来自统一产品数据源 /api/store/catalog，与首页、商城、品类页一致。</p>
+      <p class='note' id='heroNote'></p>
+      <div class='facts' id='factsBox'>
+        <h2 id='factsTitle'>产品档案</h2>
+        <div id='factsGroups'></div>
+      </div>
     </div>
   </div>
 
-  <div class='sections'>
-    <h2 id='sopTitle'>产品详情（SOP-02 结构）</h2>
-    <div class='lead' id='sopLead'>产地 → 工艺 → 风味/功效 → 规格 → 行动号召；内容全部取自资料库真实产品数据，缺失项标「待补充」，不编造。</div>
-    <div class='sop' id='sopGrid'></div>
-
-    <div class='inquiry' id='inquiry'>
-      <h3 id='inqTitle'>询价下单 · Inquire &amp; Order</h3>
-      <p id='inqDesc'>按 OPC 运营中枢 SOP-01 / 客服 Agent 定义，XYONG 以询单为主，接到询单后 24 小时内跟进并给出产品与报价信息。</p>
-      <form id='inqForm'>
-        <input name='name' placeholder='姓名 / Name' required>
-        <input name='email' type='email' placeholder='邮箱 / Email' required>
-        <input name='phone' placeholder='电话 / Phone'>
-        <input name='qty' placeholder='数量 / Quantity'>
-        <textarea name='message' placeholder='询单内容：产品、规格、数量、目的国与交付要求' required></textarea>
-        <button class='btn solid' type='submit'>提交询单</button>
-      </form>
-      <div id='msg'></div>
-    </div>
+  <div class='inquiry' id='inquiry'>
+    <h3 id='inqTitle'>询价下单 · Inquire &amp; Order</h3>
+    <p id='inqDesc'></p>
+    <form id='inqForm'>
+      <input name='name' placeholder='姓名 / Name' required>
+      <input name='email' type='email' placeholder='邮箱 / Email' required>
+      <input name='phone' placeholder='电话 / Phone'>
+      <input name='qty' placeholder='数量 / Quantity'>
+      <textarea name='message' placeholder='询单内容：产品、规格、数量、目的国与交付要求' required></textarea>
+      <button class='btn solid' type='submit'>提交询单 / Send Inquiry</button>
+    </form>
+    <div id='msg'></div>
   </div>
 </div>
 
+<div class='mobar' id='mobar'>
+  <span class='mp' id='mPrice'></span>
+  <a class='btn solid' href='#inquiry' id='mOrder'>立即询单 / Order</a>
+</div>
+
 <footer><span>© 2026 XYONG 云南精品园 · xyong.ccwu.cc</span>
-<span><a href='/shop/'>在线商城</a> · <a href='/track'>订单查询</a> · <a href='/support'>客服支持</a> · <a href='/ops-console'>运营管理（需登录）</a></span></footer>
+<span><a href='/shop/' data-zh='在线商城' data-en='Shop'>Shop</a> · <a href='/track' data-zh='订单查询' data-en='Track Order'>Track Order</a> · <a href='/support' data-zh='客服支持' data-en='Support'>Support</a></span></footer>
 
 <script>
 (function(){
@@ -116,59 +140,77 @@ footer a:hover{color:var(--clay)}
   var lang=(function(){try{return localStorage.getItem('xyong_lang2')||'en'}catch(e){return 'en'}})();
   var sku=new URLSearchParams(location.search).get('sku')||'COF-NUJ-001';
   var cur=null, photos=[], active=0;
+  var GROUPS={origin:['产地溯源','Origin'],spec:['规格参数','Specification'],quality:['品质与风味','Quality & Flavour'],compliance:['合规认证','Certification'],trace:['批次与溯源','Batch & Traceability'],story:['产品故事','Product Story']};
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function T(zh,en){return lang==='zh'?zh:en}
+  function applyStaticLang(){
+    document.querySelectorAll('[data-zh][data-en]').forEach(function(a){a.textContent=a.getAttribute('data-'+lang)});
+  }
   function render(c){
     cur=c;
-    document.querySelectorAll('.navlinks a[data-zh][data-en]').forEach(function(a){a.textContent=a.getAttribute('data-'+lang)});
-    document.title=c.category_label+' · XYONG 云南精品园';
+    applyStaticLang();
+    document.title=(lang==='zh'?c.category_label:(c.name_en||c.category_label))+' · XYONG 云南精品园';
     document.getElementById('crumbName').textContent=c.category_label;
     var copy=lang==='en'?(c.ad_en||{}):(c.ad_zh||{});
-    document.getElementById('eyebrow').textContent=copy.eyebrow||'XYONG · YUNNAN';
-    document.getElementById('title').textContent=copy.headline||c.category_label;
+    document.getElementById('eyebrow').textContent=copy.eyebrow||'XYONG · YUNNAN SPECIALTY GARDEN';
+    document.getElementById('title').textContent=lang==='en'?(c.name_en||copy.headline||c.category_label):(c.name||c.category_label);
     document.getElementById('subline').textContent=copy.subline||'';
-    document.getElementById('price').textContent='USD '+c.price_usd;
-    document.getElementById('skuLine').textContent='SKU '+c.sku+' · '+(c.category_label||'');
-    document.getElementById('heroBadge').textContent=(c.hero_source||'统一主视觉')+' · '+(c.position||'')+'/4';
-    document.getElementById('meta').innerHTML=[
-      ['产地','Origin',c.origin||T('产地数据待补充','Origin data to be supplied')],
-      ['规格','Specification',[c.unit,c.weight].filter(Boolean).join(' ')||T('规格待补充','To be supplied')],
-      ['可售','Available',c.available_qty+' 件'],
-      ['实拍','Real photos',(c.gallery||[]).length+' 张'],
-      ['素材','SOP-02',(c.material_check&&c.material_check.ready)?T('齐备','Complete'):T('待补：'+((c.material_check&&c.material_check.missing)||[]).join('、'),'Pending: '+((c.material_check&&c.material_check.missing)||[]).join(', '))]
-    ].map(function(x){return '<div><b>'+T(x[0],x[1])+'</b><span>'+esc(x[2])+'</span></div>'}).join('');
+    var price='USD '+Number(c.price_usd||0).toFixed(2);
+    document.getElementById('price').textContent=price;
+    document.getElementById('mPrice').textContent=price;
+    document.getElementById('specLine').textContent=[c.unit,c.weight].filter(Boolean).join(' · ');
+    // 可信徽章：只展示真实存在的要素
+    var trust=[];
+    if(c.origin)trust.push(T('产地可溯源','Traceable origin'));
+    if((c.gallery||[]).length>=2)trust.push(T('真实实拍 '+c.gallery.length+' 张',(c.gallery||[]).length+' real photos'));
+    if((c.display_fields||[]).some(function(f){return f.group==='compliance'}))trust.push(T('合规认证','Certified'));
+    trust.push(T('云南原产地直采','Yunnan direct sourcing'));
+    document.getElementById('trustRow').innerHTML=trust.map(function(x){return '<span class="trust"><b>✓</b>'+esc(x)+'</span>'}).join('');
+    document.getElementById('heroNote').textContent=T('产地、规格与认证信息来自真实产品数据；如某项待补充，将在供应商资料齐备后自动更新。','Origin, specification and certification come from real product data; pending items update automatically once supplier documents are supplied.');
+    // 动态字段：完全由 display_fields 数组驱动，字段增减自动反映
+    var groups={}, order=[];
+    (c.display_fields||[]).forEach(function(f){
+      var g=f.group||'spec'; if(!groups[g]){groups[g]=[];order.push(g);}
+      groups[g].push(f);
+    });
+    if(order.length){
+      document.getElementById('factsTitle').textContent=T('产品档案','Product Details');
+      document.getElementById('factsGroups').innerHTML=order.map(function(g){
+        var gl=GROUPS[g]||[g,g];
+        return '<div class="group"><h3>'+esc(T(gl[0],gl[1]))+'</h3><div class="field-grid">'
+          +groups[g].map(function(f){
+              var val=lang==='en'?(f.value_en||f.value_zh):(f.value_zh||f.value_en);
+              return '<div class="field'+(g==='compliance'?' compliance':'')+'"><span class="k">'+esc(T(f.label_zh,f.label_en))+'</span><span class="v">'+esc(val)+'</span></div>';
+            }).join('')+'</div></div>';
+      }).join('');
+    }else{
+      document.getElementById('factsGroups').innerHTML='<p class="note">'+T('产品采购数据待补充，实拍与产地以真实资料为准。','Product sourcing details to be supplied; photos and origin follow real records.')+'</p>';
+    }
+    // 动态图集：照片数量随数据增减
     photos=[c.hero].concat(c.gallery||[]).filter(function(u,i,a){return u&&a.indexOf(u)===i});
     active=0;
     var main=document.getElementById('mainImg');
     main.src=photos[0]||'';main.onerror=function(){if(photos.length>1)setImg((active+1)%photos.length);else main.style.display='none'};
     document.getElementById('strip').innerHTML=photos.map(function(u,i){
-      return '<button type="button" class="'+(i===0?'on':'')+'" data-i="'+i+'"><img src="'+esc(u)+'" alt="实拍 '+(i+1)+'" onerror="this.parentNode.style.display=\'none\'"></button>';
+      return '<button type="button" class="'+(i===0?'on':'')+'" data-i="'+i+'"><img src="'+esc(u)+'" alt="'+esc(c.category_label)+' '+(i+1)+'" loading="lazy" referrerPolicy="no-referrer" onerror="this.parentNode.style.display=\'none\'"></button>';
     }).join('');
     Array.prototype.forEach.call(document.querySelectorAll('#strip button'),function(b){b.onclick=function(){setImg(Number(b.getAttribute('data-i')))}});
-    document.getElementById('sopTitle').textContent=T('产品详情（SOP-02 结构）','Product details (SOP-02 structure)');
-    document.getElementById('sopLead').textContent=T('产地 → 工艺 → 风味/功效 → 规格 → 行动号召；内容全部取自资料库真实产品数据，缺失项标「待补充」，不编造。','Origin → Craft → Flavour → Specification → Call to action. All content comes from real library product data; missing items are marked, never fabricated.');
-    document.getElementById('sopGrid').innerHTML=(c.detail_copy||[]).map(function(s){
-      var body=lang==='en'?s.body_en:s.body_zh;
-      var todo=/待补充|To be supplied/.test(body||'');
-      return '<div class="c"><div class="k">'+esc(s.key)+'</div><h3>'+esc(lang==='en'?s.label_en:s.label_zh)+'</h3><p'+(todo?' class="todo"':'')+'>'+esc(body)+'</p></div>';
-    }).join('');
     document.getElementById('cartBtn').href='/shop/?category='+encodeURIComponent(c.slug);
     document.getElementById('inqTitle').textContent=T('询价下单 · Inquire & Order','Inquire & Order');
-    document.getElementById('inqDesc').textContent=T('按 OPC 运营中枢 SOP-01 / 客服 Agent 定义，XYONG 以询单为主，接到询单后 24 小时内跟进并给出产品与报价信息。','Per OPC SOP-01 / Customer Care Agent, XYONG is inquiry-led: we follow up within 24 hours with product and pricing information.');
+    document.getElementById('inqDesc').textContent=T('留下联系方式与需求，我们会在一个工作日内回复，提供产品规格、报价与交付信息。','Leave your contact and requirements. We reply within one business day with product specifications, pricing and delivery details.');
   }
   function setImg(i){active=i;document.getElementById('mainImg').src=photos[i];Array.prototype.forEach.call(document.querySelectorAll('#strip button'),function(b){b.className=Number(b.getAttribute('data-i'))===i?'on':''})}
-  document.getElementById('langBtn').onclick=function(){lang=lang==='zh'?'en':'zh';try{localStorage.setItem('xyong_lang2',lang)}catch(e){}document.getElementById('langBtn').textContent=lang==='zh'?'EN':'中文';if(cur)render(cur)};
+  document.getElementById('langBtn').onclick=function(){lang=lang==='zh'?'en':'zh';try{localStorage.setItem('xyong_lang2',lang)}catch(e){}document.getElementById('langBtn').textContent=lang==='zh'?'EN':'中文';if(cur)render(cur);else applyStaticLang()};
   document.getElementById('langBtn').textContent=lang==='zh'?'EN':'中文';
   document.getElementById('inqForm').onsubmit=function(e){
     e.preventDefault();var f=e.target,msg=document.getElementById('msg');
     var payload={name:f.name.value.trim(),email:f.email.value.trim(),phone:f.phone.value.trim(),
-      message:'[Inquire & Order] '+curLabel()+ ' | SKU '+sku+' | Qty '+f.qty.value.trim()+' | '+f.message.value.trim(),source:'product_detail'};
+      message:'[Inquire & Order] '+(cur?cur.category_label:'产品')+' | SKU '+sku+' | Qty '+f.qty.value.trim()+' | '+f.message.value.trim(),source:'product_detail'};
     fetch(API+'/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
       .then(function(r){if(!r.ok)throw 0;return r.json()})
-      .then(function(){msg.textContent=T('询单已送达，我们会在 24 小时内跟进。','Inquiry received. We will follow up within 24 hours.');f.reset()})
+      .then(function(){msg.textContent=T('询单已送达，我们会在一个工作日内回复。','Inquiry received. We reply within one business day.');f.reset()})
       .catch(function(){msg.textContent=T('提交未成功，可直接发邮件至 xyong@xyong.ccwu.cc','Submission failed — email xyong@xyong.ccwu.cc')});
   };
-  function curLabel(){return cur?cur.category_label:'产品'}
   fetch(API+'/api/store/catalog?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
     var list=d.categories||[];var item=list.filter(function(x){return x.sku===sku})[0]||list[0];
     if(item)render(item);else document.getElementById('title').textContent=T('未找到产品','Product not found');

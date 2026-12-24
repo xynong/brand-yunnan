@@ -100,7 +100,7 @@ tr:hover td{background:#fafcfb}.mono{font-family:ui-monospace,Consolas,monospace
 const API='https://apixyong.ccwu.cc';
 const TABS=[
  ['home','运营总览'],['analytics','分析数据'],['space','资料库 / 运营配置'],['photos','照片 / 页面更新'],['ads','产品与页面统一设置'],['orders','订单 / 发货'],['shipping','物流配送'],
- ['support','客服工单'],['procurement','云南精品采购数据平台'],['products','商品'],['agent','Agent 审批执行'],['access','权限与审计']
+ ['support','客服工单'],['procurement','云南精品采购数据平台'],['fields','产品字段 / 合规审查'],['products','商品'],['agent','Agent 审批执行'],['access','权限与审计']
 ];
 let KEY=localStorage.getItem('xyong_console_key')||'', ROLE='viewer', TAB='home', CACHE={};
 const $=id=>document.getElementById(id);
@@ -315,7 +315,49 @@ VIEWS.photos=async()=>{
      '<p class="note">上传的实拍照片自动进入 /api/store/catalog 的 gallery，成为全站统一主视觉候选；首页、商城 /shop/、品类页与产品详情页读同一份数据。在「产品与页面统一设置」里可指定主视觉与中英文案。</p>'+
      '<p class="note">照片 URL 已统一：Pages 域 /media/photos/... 会返回 HTML（破图），所有接口自动规范化为 Worker 域 '+esc('https://apixyong.ccwu.cc')+'/media/photos/...。</p>'+
      '<div class="row"><a class="btn ghost sm" href="/coffee" target="_blank">咖啡页 ↗</a><a class="btn ghost sm" href="/tea" target="_blank">古树茶页 ↗</a><a class="btn ghost sm" href="/truffle" target="_blank">黑松露页 ↗</a><a class="btn ghost sm" href="/oil" target="_blank">精油页 ↗</a><a class="btn ghost sm" href="/shop/" target="_blank">商城 ↗</a></div>')+
-   panel('已上传照片',table(['SKU / 产品','图片','封面','排序'],(d.uploaded||[]).map(x=>[esc(x.product_id),'<a href="'+esc(x.image_url)+'" target="_blank">'+esc(String(x.image_url).split('/').pop())+'</a>',x.is_cover?'是':'',x.sort_order]),'暂无上传照片（当前使用站点既有 10 张真实产品照片）'));
+   panel('已上传照片（可删除不合规照片，立即从页面图集移除）',table(['SKU / 产品','图片','封面','排序','操作'],(d.uploaded||[]).map(x=>[esc(x.product_id),'<a href="'+esc(x.image_url)+'" target="_blank">'+esc(String(x.image_url).split('/').pop())+'</a>',x.is_cover?'是':'',x.sort_order,btn('删除',()=>window.delPhoto(x.id),'sm ghost')]),'暂无上传照片（当前使用站点既有真实产品照片）'));
+  window.delPhoto=async id=>{if(!confirm('确认删除这张照片？将从 D1 图集与 R2 移除，页面图集即时减少一张。'))return;
+    const x=await call('/api/ops/photos/'+encodeURIComponent(id),'DELETE');if(x){msg('✓ 照片已删除，当前共 '+x.photo_count+' 张',true);render()}};
+};
+// 产品动态字段与合规审查：增 / 改 / 删 字段，字段数量与内容直接驱动客户侧页面
+VIEWS.fields=async()=>{
+  const [f,d]=await Promise.all([api('/api/ops/fields'),api('/api/ops/catalog')]);
+  const SKUS=(d.categories||[]).map(c=>({sku:c.sku,label:c.category_label+' ('+c.sku+')'}));
+  window.saveField=async()=>{
+    const p={sku:$('f_sku').value,field_key:$('f_key').value.trim(),label_zh:$('f_lzh').value.trim(),label_en:$('f_len').value.trim(),
+      value_zh:$('f_vzh').value.trim(),value_en:$('f_ven').value.trim(),group_name:$('f_group').value,
+      compliance:$('f_comp').value,visible:$('f_comp').value==='approved'?1:0};
+    if(!p.sku||!p.value_zh){msg('✗ 请选择产品并填写字段内容');return}
+    const x=await call('/api/ops/fields','POST',p);if(x){msg('✓ 字段已'+(x.action==='create'?'新增':'更新')+'，客户侧页面即时同步',true);render()}
+  };
+  window.delField=async id=>{if(!confirm('确认删除该字段？客户侧页面将立即不再显示此字段。'))return;
+    const x=await call('/api/ops/fields/'+encodeURIComponent(id),'DELETE');if(x){msg('✓ 字段已删除',true);render()}};
+  window.setComp=async(id,comp)=>{const x=await call('/api/ops/fields','POST',{id,compliance:comp,visible:comp==='approved'?1:0});if(x){msg('✓ 合规状态已改为 '+comp,true);render()}};
+  const GROUPS=[['origin','产地溯源'],['spec','规格参数'],['quality','品质与风味'],['compliance','合规认证'],['trace','批次与溯源'],['story','产品故事']];
+  $('view').innerHTML='<div class="grid">'+
+    kpi('字段总数',(f.fields||[]).length,'全部 SKU')+
+    kpi('合规可见',(f.fields||[]).filter(x=>x.compliance==='approved'&&x.visible).length,'客户侧展示')+
+    kpi('待审 / 不合规',(f.fields||[]).filter(x=>x.compliance!=='approved').length,'不对外展示')+
+    kpi('覆盖产品',new Set((f.fields||[]).map(x=>x.sku)).size,'严格四品顺序')+'</div>'+
+   panel('新增 / 编辑产品字段（真实数据驱动页面）',
+    '<p class="note">新增合规字段或编辑已有字段（按 sku + field_key 定位）：保存后写入 D1 <span class="mono">product_fields</span>，客户侧首页 / 商城 / 产品详情页按 <span class="mono">display_fields</span> 动态增减字段，无需重新部署。待审或不合规字段不对外展示。</p>'+
+    '<div class="row"><select id="f_sku" style="min-width:230px">'+SKUS.map(s=>'<option value="'+esc(s.sku)+'">'+esc(s.label)+'</option>').join('')+'</select>'+
+    '<select id="f_group" style="min-width:140px">'+GROUPS.map(g=>'<option value="'+g[0]+'">'+g[1]+'</option>').join('')+'</select>'+
+    '<select id="f_comp" style="min-width:130px"><option value="approved">合规可见</option><option value="pending">待审（不展示）</option><option value="rejected">不合规（不展示）</option></select></div>'+
+    '<div class="row"><input id="f_key" placeholder="字段标识 field_key（如 origin / certification / grade）" style="min-width:240px"/>'+
+    '<input id="f_lzh" placeholder="中文标签（如 产地）" style="min-width:150px"/><input id="f_len" placeholder="英文标签 (Origin)" style="min-width:150px"/></div>'+
+    '<div class="row"><input id="f_vzh" placeholder="中文字段内容（真实数据）" style="min-width:240px"/><input id="f_ven" placeholder="英文内容（可选，缺省同中文）" style="min-width:240px"/></div>'+
+    '<div class="row">'+btn('保存字段并更新页面',()=>window.saveField(),'sm')+'</div>')+
+   panel('全部字段与合规审查（可删改不合规数据、切换合规状态）',
+    table(['产品','字段','标签','内容','分组','合规状态','来源','操作'],(f.fields||[]).map(x=>[
+      '<span class="mono">'+esc(x.sku)+'</span>','<span class="mono">'+esc(x.field_key)+'</span>',
+      esc(x.label_zh)+' / '+esc(x.label_en),esc(x.value_zh||x.value_en),esc(x.group_name),
+      badge(x.compliance)+(x.visible?'':' <span class="badge gray">隐藏</span>'),esc(x.source||'seed'),
+      '<div class="row" style="margin:0;gap:4px">'+
+        (x.compliance!=='approved'?btn('通过',()=>window.setComp(x.id,'approved'),'sm ghost'):btn('下架',()=>window.setComp(x.id,'pending'),'sm ghost'))+
+        btn('删除',()=>window.delField(x.id),'sm ghost')+'</div>'
+    ]),'暂无字段')+
+    '<p class="note">审核口径：只录入真实采购 / 检测 / 认证数据，空值与待补字段标为「待审」不对外展示，绝不编造。删除字段后客户侧页面立即不再显示该字段。</p>');
 };
 VIEWS.orders=async()=>{
   const d=await api('/api/ops/orders');
@@ -370,6 +412,8 @@ VIEWS.procurement=async()=>{
   window.fillExample=()=>{$('pc_data').value=tpl.csv_header+'\n'+
     'PO-TEA-001,TEA-LC-001,云南古树茶,古树茶,待补充（资料库未载明）,哈尼古树茶 / 古茶树实拍（8 张）,待询价,待补充,,,,产地/等级/供应商待补,';
     msg('已填入古树茶示例行，产地等空值如实标注「待补充」，请改成你的真实数据再上传')};
+  window.delProc=async id=>{if(!confirm('确认删除该采购单？此操作会写入审计日志。'))return;
+    const x=await call('/api/ops/procurement/'+encodeURIComponent(id),'DELETE');if(x){msg('✓ 采购单已删除 '+(x.deleted||0)+' 条',true);render()}};
   $('view').innerHTML='<div class="grid">'+
     kpi('采购单',d.proof.purchase_orders,'')+kpi('入库事件',d.proof.receipt_events,'')+kpi('在库单位',d.proof.inventory_units,'')+kpi('实拍照片',d.proof.catalog_photos,'')+kpi('待补采购数据',d.proof.pending_sourcing,'')+'</div>'+
    panel('云南精品采购数据平台 · 前端 / 中台 / 后端打通状态',
@@ -382,15 +426,16 @@ VIEWS.procurement=async()=>{
     '<div class="row"><textarea id="pc_data" rows="5" placeholder="采购单号,SKU,产品名称,产品类别,产地,规格要点,采购状态,供应商,采购单价,起订量,认证情况,备注,实拍照片" style="width:100%;min-width:320px"></textarea></div>'+
     '<div class="row">'+btn('上传并更新网页',()=>window.uploadProcurement(),'sm')+btn('填入示例行',()=>window.fillExample(),'sm ghost')+btn('下载字段模板',()=>{const u=URL.createObjectURL(new Blob(['\ufeff'+tpl.csv_header+'\n'],{type:'text/csv'}));const a=document.createElement('a');a.href=u;a.download='采购数据_字段模板.csv';a.click()},'sm ghost')+btn('上传实拍照片 ↗',()=>{TAB='photos';boot()},'sm ghost')+'</div>'+
     '<p class="note">字段：'+esc((tpl.fields||[]).join(' · '))+'<br/>四品严格顺序 SKU：'+esc((tpl.sku_order||[]).join(' → '))+'</p>')+
-   panel('采购单 · 云南精品采购数据平台可见字段（严格四品顺序）',
-    table(['顺序','采购单号','SKU','产品名称','品类','产地','规格要点','采购状态','供应商','认证情况','起订量','数量','数据状态','实拍照片'],
+   panel('采购单 · 云南精品采购数据平台可见字段（严格四品顺序，可审查删除不合规记录）',
+    table(['顺序','采购单号','SKU','产品名称','品类','产地','规格要点','采购状态','供应商','认证情况','起订量','数量','数据状态','实拍照片','操作'],
      d.purchase_orders.slice().sort((a,b)=>{const o=pub.order||['coffee','tea','truffle','essential-oil'];const ra=o.indexOf(a.category),rb=o.indexOf(b.category);return (ra<0?99:ra)-(rb<0?99:rb)})
       .map((x,i)=>{const ps=String(x.photo_urls||'').split('|').filter(Boolean);return [
        i+1,'<span class="mono">'+esc(x.po_number)+'</span>','<span class="mono">'+esc(x.sku)+'</span>',
        esc(x.product_name||'—'),esc(x.category||'—'),esc(x.origin||'待补充'),esc(x.spec||'待补充'),
        badge(x.procurement_status||'待补充'),esc(x.supplier||'待补充'),esc(x.certification||'待补充'),
        esc(x.moq||'—'),x.quantity,esc(x.data_status||'—'),
-       ps.length+' 张'+(ps[0]?' <a href="'+esc(ps[0])+'" target="_blank">查看</a>':'')]}),'无采购单'),
+       ps.length+' 张'+(ps[0]?' <a href="'+esc(ps[0])+'" target="_blank">查看</a>':''),
+       btn('删除',()=>window.delProc(x.id||x.po_number),'sm ghost')]}),'无采购单'),
     '扩展字段已落 D1 可见列（v4.8.0）：'+(d.columns||[]).length+' 列 · '+esc(d.upload_precedence||''))+
    panel('成本 / 批次 / 原始明细（中台可见，不对外）',table(['采购单号','数量','单位成本','总成本','批次','状态','原始 notes'],d.purchase_orders.map(x=>['<span class="mono">'+esc(x.po_number)+'</span>',x.quantity,usd(x.unit_cost_usd),usd(x.total_cost_usd),'<span class="mono">'+esc(x.lot_no||'')+'</span>',badge(x.status||x.procurement_status||''),'<span class="note">'+esc(String(x.notes||'').slice(0,120))+'</span>']),'无采购单'))+
    '<div class="two">'+panel('入库事件',table(['SKU/产品','事件','数量','时间'],d.receipts.map(x=>[esc(x.product_id),badge(x.event_type),x.quantity,esc(x.created_at)]),'暂无'))+

@@ -42,11 +42,13 @@ type CartItem = {
 // 统一产品数据源 /api/store/catalog：一个产品 = 唯一主视觉 + 实拍图集 + 产品数据。
 // 首页 / 商城 / 品类页 / 详情页读同一份，不再各造一套视觉。
 type AdCopy = { eyebrow: string; headline: string; subline: string; tag: string; cta: string; enabled?: boolean };
+type DisplayField = { key: string; group: string; label_zh: string; label_en: string; value_zh: string; value_en: string };
 type AdSlot = {
   position: number; slug: string; sku: string; name: string; name_en?: string; category_label: string;
   origin?: string; price_usd?: number; hero: string; hero_source?: string;
   gallery: string[]; design?: string[]; photo_count?: number;
   ad_zh: AdCopy; ad_en: AdCopy; enabled: boolean;
+  display_fields?: DisplayField[];
   links?: { detail_page: string; category_page: string; shop: string };
 };
 
@@ -348,11 +350,10 @@ function AdCreative({ slot, lang, fallbackSrc, photos, alt }: {
           <span className="ad-eyebrow">{copy.eyebrow}</span>
           <strong className="ad-headline">{copy.headline}</strong>
           <span className="ad-subline">{copy.subline}</span>
-          <span className="ad-tag">{slot?.price_usd ? `USD ${slot.price_usd}` : copy.tag} · {realPhotos.length} 张实拍</span>
+          <span className="ad-tag">{slot?.price_usd ? `US$${Number(slot.price_usd).toFixed(2)}` : ''}</span>
           <a className="ad-cta" href={detail}>{lang === 'zh' ? '查看详情 · 询价下单' : 'View details · Inquire & Order'} →</a>
         </div>
       )}
-      {slot && <span className="ad-index">{String(slot.position).padStart(2, '0')}</span>}
       {list.length > 1 && (
         <div className="photo-strip">
           {list.map((u, i) => (
@@ -828,14 +829,17 @@ function App() {
                     </div>
                     <h3>{copy.name}</h3>
                     <div className="facts">
-                      {copy.origin && (
-                        <p><span>{t.originLabel}</span>{copy.origin}</p>
-                      )}
-                      {copy.altitude && (
-                        <p><span>{t.altitudeLabel}</span>{copy.altitude}</p>
+                      {slot?.display_fields && slot.display_fields.length > 0 ? (
+                        slot.display_fields.slice(0, 4).map((f) => (
+                          <p key={f.key}><span>{lang === 'zh' ? f.label_zh : f.label_en}</span>{lang === 'zh' ? (f.value_zh || f.value_en) : (f.value_en || f.value_zh)}</p>
+                        ))
+                      ) : (
+                        <>
+                          {copy.origin && <p><span>{t.originLabel}</span>{copy.origin}</p>}
+                          {copy.altitude && <p><span>{t.altitudeLabel}</span>{copy.altitude}</p>}
+                        </>
                       )}
                     </div>
-                    {copy.description && <p className="desc">{copy.description}</p>}
                     {copy.spec && <p className="spec">{copy.spec}</p>}
                     <div className="buy">
                       <strong>{money(product.price_usd, product.currency)}</strong>
@@ -998,6 +1002,20 @@ function App() {
         )}
       </aside>
 
+      <div className="mobile-buybar" role="region" aria-label={t.cart}>
+        <div className="mb-sum">
+          <small>{cart.reduce((sum, item) => sum + item.quantity, 0)} {t.itemTypes}</small>
+          <strong>{money(total, 'USD')}</strong>
+        </div>
+        <button
+          type="button"
+          className="mb-btn"
+          onClick={() => { setCartOpen(true); setView('cart'); }}
+        >
+          {cart.length ? t.checkout : t.viewCart}
+        </button>
+      </div>
+
       <footer>
         <span>© 2026 XYONG BRAND · {t.brandTagline} · {lang === 'zh' ? '跨境商城' : 'International Store'}</span>
         <span className="subrow">
@@ -1010,9 +1028,8 @@ function App() {
           <button onClick={subscribe}>{t.subscribe}</button>
           {subState && <em>{subState}</em>}
         </span>
-        <a href="/ops-console" target="_blank" rel="noreferrer">{t.opsEntry}</a>
-        <a href="/track" target="_blank" rel="noreferrer">订单查询</a>
-        <a href="/support" target="_blank" rel="noreferrer">客服支持</a>
+        <a href="/track" target="_blank" rel="noreferrer">{lang === 'zh' ? '订单查询' : 'Track Order'}</a>
+        <a href="/support" target="_blank" rel="noreferrer">{lang === 'zh' ? '客服支持' : 'Support'}</a>
       </footer>
     </div>
   );
