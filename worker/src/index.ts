@@ -1249,8 +1249,10 @@ async function catalogPayload(env: Env) {
       if (raw) { cfg = JSON.parse(raw); config_source = 'settings'; }
     } catch { /* 配置损坏时回退默认 */ }
     const configured = cleanPhotoList([cfg.hero])[0];
-    const hero = (configured && candidates.indexOf(configured) >= 0 ? configured : '') || design[0] || gallery[0] || '';
-    const hero_source = hero === configured ? '中台 · 产品与页面统一设置'
+    // 主视觉只用统一设计海报（-poster）：上传的实拍照片只进实拍图集，绝不顶替设计海报
+    const configuredDesign = (configured && design.indexOf(configured) >= 0) ? configured : '';
+    const hero = configuredDesign || design[0] || gallery[0] || '';
+    const hero_source = hero === configuredDesign && configuredDesign ? '中台 · 产品与页面统一设置'
       : design.indexOf(hero) >= 0 ? '资料库 · 产品广告设计'
       : '资料库 · 产品实拍照片（广告设计待补）';
     const ad_zh = { ...def.zh, ...(cfg.ad_zh || {}) };
@@ -3025,7 +3027,8 @@ export default {
             const cur = cat.categories.find(c => c.sku === sku);
             const slug = String(cur?.slug || '');
             if (!cur || !slug) hero_error = '品类不存在';
-            else if (cur.hero_candidates.indexOf(photoUrl) < 0) hero_error = '主视觉必须是该品类已上传实拍照片或广告设计';
+            else if (!/-poster[.-]/i.test(photoUrl) || (cur.design || []).indexOf(photoUrl) < 0)
+              hero_error = '实拍照片只更新实拍图集，主视觉仅使用统一设计海报（-poster）';
             else {
               let cfg: any = {};
               try { const raw = await getSetting(env, 'ad_config_' + slug); if (raw) cfg = JSON.parse(raw); } catch { /* 损坏配置忽略 */ }

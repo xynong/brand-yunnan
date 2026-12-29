@@ -166,7 +166,7 @@
   <h2 class="sec">四品采购数据（严格顺序）</h2>
   <section class="panel" id="photoLab">
     <h2>实拍照片 · 一次导入多张 → 分别选择照片上传并制作网页</h2>
-    <p class="hint" id="photoHint">严格四品顺序：COF-NUJ-001 → TEA-LC-001 → TRU-001-100g → OIL-001。可一次选择多张本地实拍照片（或粘贴多张照片 URL）进入待导入池，再为每张分别选择品类，单独上传或一键全部上传；勾选「设为主视觉并更新网页」即把该照片设为该品类全站统一主视觉。</p>
+    <p class="hint" id="photoHint">严格四品顺序：COF-NUJ-001 → TEA-LC-001 → TRU-001-100g → OIL-001。可一次选择多张本地实拍照片（或粘贴多张照片 URL）进入待导入池，再为每张分别选择品类，单独上传或一键全部上传；上传的实拍照片进入产品实拍图集并即时更新全站页面，统一主视觉始终使用设计海报（-poster），实拍照片不会顶替主视觉。</p>
     <div id="photoLock" class="note" style="margin-bottom:0">照片导入与网页制作属写操作，请先在上方「产品采购数据 · 多种方式采集与导入」用 owner 凭据解锁；解锁后此处自动开放。</div>
     <div id="photoWork" hidden>
       <div class="row">
@@ -306,7 +306,7 @@
           '<div class="pname">'+esc(p.name)+'</div>'+
           '<div class="psize">'+esc(p.size)+(p.kind==='url'?' · 照片 URL 导入':' · 本地文件')+'</div>'+
           '<select data-role="cat">'+opts+'</select>'+
-          '<label class="plabel"><input type="checkbox" data-role="hero"'+(p.hero?' checked':'')+'> 设为主视觉并更新网页</label>'+
+          '<label class="plabel"><input type="checkbox" data-role="hero"'+(p.hero?' checked':'')+'> 设为设计海报主视觉（实拍照片仅更新图集）</label>'+
           '<div class="prow"><button class="btn sm" data-up="'+p.id+'">上传并制作网页</button><button class="btn sm gray" data-rm="'+p.id+'">移除</button></div>'+
           '<div class="pst '+(p.status||'wait')+'">'+esc(p.text||'待上传')+'</div>'+
         '</div></div>';
