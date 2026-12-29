@@ -139,6 +139,7 @@
         <button data-m="csv">② CSV（含表头）粘贴录入</button>
         <button data-m="json">③ JSON 数组粘贴录入</button>
       </div>
+      <div class="hint" id="modeHint" style="margin:-4px 0 12px"></div>
       <div class="mode on" id="modeTable">
         <div class="row" style="margin-bottom:10px"><button class="btn sm" id="addRow">+ 新增一行</button><button class="btn sm ghost" id="pasteRows">粘贴表格数据填入</button><button class="btn sm gray" id="clearRows">清空行</button><span class="hint" style="margin:0" id="rowCount"></span></div>
         <div class="entry-grid"><table id="entryTable"><thead></thead><tbody></tbody></table></div>
@@ -152,6 +153,7 @@
         <textarea id="jsonText" placeholder='[{"采购单号":"PO-...","SKU":"COF-NUJ-001","产品类别":"coffee","产地":"..."}]'></textarea>
         <div class="row" style="margin-top:10px"><button class="btn sm ghost" id="jsonFill">填入示例数组</button></div>
       </div>
+      <div id="previewBox" style="border:1px dashed var(--line);border-radius:10px;padding:10px 12px;margin-top:12px;font-size:12.5px;color:var(--ink)"></div>
       <div class="row" style="margin-top:14px"><button class="btn" id="uploadBtn">上传并更新网页</button><span class="hint" style="margin:0">写入 D1 可见列 → 实拍照片进图集 → 全站页面即时更新</span></div>
       <div class="msg" id="uploadMsg"></div>
     </div>
@@ -446,8 +448,44 @@
     var keys=head.map(function(h){return map[h]||h});
     return lines.slice(1).map(function(l){var v=cells(l),o={};keys.forEach(function(k,i){if(k)o[k]=(v[i]||'').trim()});return o});
   }
+  var MODE_HINT={table:'① 表格直接采集录入 · 按可见列逐行填写，SKU产品名称 / 品类为下拉菜单，可粘贴 Excel 数据批量填入',
+    csv:'② CSV（含表头）粘贴录入 · 第一行为表头，支持引号内逗号，空值留空即可',
+    json:'③ JSON 数组粘贴录入 · [{"采购单号":"...","SKU":"..."}]，也支持英文键名或 {"records":[...]}'};
+  function safeRecords(){
+    if(MODE==='table')return collectRows();
+    if(MODE==='csv'){var t=$('csvText').value.trim();return t?parseDelimited(t,t.indexOf('\t')>=0?'\t':','):[]}
+    var j=$('jsonText').value.trim();if(!j)return [];
+    var v=JSON.parse(j);return Array.isArray(v)?v:(Array.isArray(v.records)?v.records:[v]);
+  }
+  function preview(){
+    if(!$('previewBox'))return;
+    var rs=[],err='';
+    try{rs=safeRecords()}catch(e){err=e.message}
+    var miss=rs.filter(function(r){return !r.po_number||!r.sku}).length;
+    var keys=[];rs.slice(0,30).forEach(function(r){Object.keys(r||{}).forEach(function(k){if(keys.indexOf(k)<0)keys.push(k)})});
+    var h='<b>实时解析预览</b> · 当前方式 '+esc(MODE)+' · 已识别 <b>'+rs.length+'</b> 条记录 · '+keys.length+' 个字段';
+    if(err)h+=' <span style="color:var(--red)">✗ '+esc(err)+'</span>';
+    else if(!rs.length)h+=' · 尚未录入数据，点「填入示例」可快速体验';
+    else if(miss)h+=' <span style="color:var(--red)">⚠ '+miss+' 条缺 采购单号 / SKU，上传时会被跳过</span>';
+    else h+=' <span style="color:var(--brand);font-weight:600">✓ 校验通过，可上传并更新网页</span>';
+    if(keys.length)h+='<br><span style="color:var(--muted)">字段：'+esc(keys.join(' · '))+'</span>';
+    $('previewBox').innerHTML=h;
+    $('uploadBtn').textContent='上传并更新网页'+(rs.length?'（'+esc(MODE)+' · '+rs.length+' 条）':'');
+  }
+  function refreshMode(){
+    $('modeHint').innerHTML='<span class="tag">'+esc(MODE)+'</span> '+esc(MODE_HINT[MODE])+' · 四品顺序：'+esc(SKUORDER.join(' → '));
+    $('modeTabs').querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x.dataset.m===MODE)});
+    ['table','csv','json'].forEach(function(m){$('mode'+m.charAt(0).toUpperCase()+m.slice(1)).classList.toggle('on',m===MODE)});
+    preview();
+  }
   function upload(){
     var payload=null;
+    try{
+      var rs=safeRecords();
+      if(!rs.length){msg('✗ 当前方式未识别到数据，请先录入或点「填入示例」');return}
+      var miss=rs.filter(function(r){return !r.po_number||!r.sku}).length;
+      if(miss){msg('✗ '+miss+' 条记录缺 采购单号 / SKU，请先补齐');return}
+    }catch(e){msg('✗ 解析失败：'+e.message);return}
     if(MODE==='table'){
       var rows=collectRows();
       if(!rows.length){msg('✗ 请至少填写一行（采购单号 + SKU 必填）');return}
@@ -495,19 +533,22 @@
         D=d;COLS=d.field_columns||[];SKUOPT=d.sku_options||[];CATOPT=d.category_options||[];
         renderStats();renderOrders();renderCards();renderEntryHead();
         if(!$('entryTable').querySelectorAll('tbody tr').length)addRow();
+        refreshMode();
       })
       .catch(function(e){$('bootState').textContent='后端数据加载失败：'+e.message+'。请确认 API 可访问，或稍后重试。'});
   }
   $('unlockBtn').onclick=unlock;
   $('ownerKey').addEventListener('keydown',function(e){if(e.key==='Enter')unlock()});
   $('eyeBtn').onclick=function(){var k=$('ownerKey'),s=k.type==='password';k.type=s?'text':'password';this.textContent=s?'隐藏':'显示';k.focus()};
-  $('modeTabs').querySelectorAll('button').forEach(function(b){b.onclick=function(){
-    MODE=b.dataset.m;
-    $('modeTabs').querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b)});
-    ['table','csv','json'].forEach(function(m){$('mode'+m.charAt(0).toUpperCase()+m.slice(1)).classList.toggle('on',m===MODE)});
-  }});
-  $('addRow').onclick=function(){addRow()};
-  $('clearRows').onclick=function(){$('entryTable').querySelector('tbody').innerHTML='';addRow()};
+  $('modeTabs').querySelectorAll('button').forEach(function(b){b.onclick=function(){MODE=b.dataset.m;refreshMode()}});
+  document.addEventListener('input',function(e){
+    if(e.target&&(e.target.id==='csvText'||e.target.id==='jsonText'||(e.target.closest&&e.target.closest('#entryTable'))))preview();
+  });
+  document.addEventListener('change',function(e){
+    if(e.target&&e.target.closest&&e.target.closest('#entryTable'))preview();
+  });
+  $('addRow').onclick=function(){addRow();preview()};
+  $('clearRows').onclick=function(){$('entryTable').querySelector('tbody').innerHTML='';addRow();preview()};
   $('pasteRows').onclick=function(){
     var t=prompt('粘贴表格数据（从 Excel / 表格复制，含表头，制表符或逗号分隔）：');
     if(!t)return;
@@ -515,7 +556,7 @@
     var rows=parseDelimited(t,sep);
     if(!rows.length){msg('✗ 未解析出数据行，请确认含表头');return}
     $('entryTable').querySelector('tbody').innerHTML='';
-    rows.forEach(addRow);msg('✓ 已填入 '+rows.length+' 行表格数据',true);
+    rows.forEach(addRow);preview();msg('✓ 已填入 '+rows.length+' 行表格数据',true);
   };
   $('csvTpl').onclick=function(){
     var h=(D&&D.csv_header)||COLS.map(function(c){return c.csv}).join(',');
@@ -525,11 +566,11 @@
   $('csvFill').onclick=function(){
     var h=(D&&D.csv_header)||COLS.map(function(c){return c.csv}).join(',');
     $('csvText').value=h+'\n'+'PO-TEA-001,TEA-LC-001,tea,,待补充,待补充,哈尼古树茶 / 古茶树,待询价,待补充,待补充,待补充,待补充,待补充,待补充,,,,产地/等级/供应商待补,';
-    msg('已填入示例行；产地等空值如实标注「待补充」，请改成真实数据再上传',true);
+    preview();msg('已填入示例行；产地等空值如实标注「待补充」，请改成真实数据再上传',true);
   };
   $('jsonFill').onclick=function(){
     $('jsonText').value=JSON.stringify([{'采购单号':'PO-OIL-001','SKU':'OIL-001','产品类别':'essential-oil','品牌':'','产地':'待补充','海拔':'待补充','规格要点':'待补充','采购状态':'待询价','供应商':'待补充','邮箱（电话）':'待补充','认证情况':'待补充','质量证书':'待补充','起订量':'待补充','运输方式和数量':'待补充','实拍照片':''}],null,2);
-    msg('已填入示例 JSON 数组，请改成真实数据再上传',true);
+    preview();msg('已填入示例 JSON 数组，请改成真实数据再上传',true);
   };
   $('uploadBtn').onclick=upload;
   $('photoFiles').onchange=function(){importFiles(this.files);this.value=''};
@@ -538,7 +579,7 @@
   $('photoUrlAdd').onclick=importUrls;
   $('photoUploadAll').onclick=function(){uploadPhotos()};
   $('photoPoolClear').onclick=function(){POOL=[];renderPool();$('photoProg').textContent='';pmsg('已清空待导入照片池',true)};
-  renderPool();syncPhotoLab();
+  renderPool();syncPhotoLab();refreshMode();
   // 已保存凭据时自动尝试解锁（不改变只读页面结构）
   if(KEY){$('ownerKey').value=KEY;unlock()}
   load();

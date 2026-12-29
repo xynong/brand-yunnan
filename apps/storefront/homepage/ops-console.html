@@ -421,22 +421,147 @@ VIEWS.procurement=async()=>{
     if(k==='photo_urls'){const ps=String(v||'').split('|').filter(Boolean);return ps.length?ps.length+' 张 <a href="'+esc(ps[0])+'" target="_blank">查看</a>':'<span class="note">待补充</span>'}
     return isTodo(v)?'<span class="note">待补充</span>':esc(v);
   };
-  window.uploadProcurement=async()=>{
-    const v=$('pc_data').value.trim();if(!v){msg('✗ 请先粘贴采购数据（CSV 含表头 或 JSON 数组）');return}
-    let payload;
-    if(v.startsWith('[')||v.startsWith('{')){
-      try{const j=JSON.parse(v);payload=Array.isArray(j)?{json:JSON.stringify(j)}:(j.records||j.csv||j.json?j:{records:[j]})}
-      catch(e){msg('✗ JSON 解析失败：'+e.message);return}
-    } else payload={csv:v};
-    msg('采购数据上传中…');
-    const x=await call('/api/ops/procurement/upload','POST',payload);
-    if(x){const bad=(x.results||[]).filter(r=>!r.ok);msg('✓ 已上传 '+x.succeeded+'/'+x.received+' 条；扩展字段落可见列、实拍照片同步图集、页面即时更新'+(bad.length?'；失败 '+bad.length+' 条：'+bad.map(b=>b.error).join(' / '):''),true);render()}
+  // ===== v6.6 多方式采集工作台：三种方式都是可点击、可录入、可预览、可上传的真实功能 =====
+  const PC={
+    mode:CACHE.pcMode||'table', csv:CACHE.pcCsv||'', json:CACHE.pcJson||'', rows:CACHE.pcRows||[],
+    ecols:(tpl.field_columns&&tpl.field_columns.length?tpl.field_columns:cols).filter(c=>c.key!=='data_status'),
+    skuopt:tpl.sku_options||[], catopt:tpl.category_options||[],
+    modes:tpl.import_modes||[
+      {id:'table',label:'产品表格直接采集录入',hint:'按可见列逐行填写，SKU产品名称 / 品类为下拉菜单'},
+      {id:'csv',label:'CSV（含表头）粘贴录入',hint:'第一行为表头，支持引号内逗号；空值留空即可'},
+      {id:'json',label:'JSON 数组粘贴录入',hint:'[{"采购单号":"...","SKU":"..."}] 或英文键名对象数组'}]
   };
-  window.fillExample=()=>{$('pc_data').value=tpl.csv_header+'\n'+
-    'PO-TEA-001,TEA-LC-001,tea,,待补充,待补充,哈尼古树茶 / 古茶树,待询价,待补充,待补充,待补充,待补充,待补充,待补充,,,,产地/等级/供应商待补,';
-    msg('已填入示例行（新字段顺序）；产地等空值如实标注「待补充」，请改成真实数据再上传')};
-  window.fillJson=()=>{$('pc_data').value=JSON.stringify([{'采购单号':'PO-OIL-001','SKU':'OIL-001','产品类别':'essential-oil','产地':'待补充','海拔':'待补充','实拍照片':''}],null,2);
-    msg('已填入 JSON 数组示例，请改成真实数据再上传')};
+  const MODE_LABEL={table:'① 产品表格直接采集录入',csv:'② CSV（含表头）粘贴录入',json:'③ JSON 数组粘贴录入'};
+  const savePC=()=>{CACHE.pcMode=PC.mode;CACHE.pcCsv=PC.csv;CACHE.pcJson=PC.json;CACHE.pcRows=PC.rows};
+  const headMap=()=>{const m={'产品名称':'product_name','采购单价':'unit_cost_cny','SKU产品名称':'sku','品类':'category'};
+    PC.ecols.forEach(c=>{m[c.csv]=c.key;m[c.label]=c.key;m[c.key]=c.key});return m};
+  const splitLine=(line,sep)=>{const out=[];let cur='',q=false;
+    for(let i=0;i<line.length;i++){const ch=line[i];
+      if(ch==='"'){if(q&&line[i+1]==='"'){cur+='"';i++}else q=!q}
+      else if(ch===sep&&!q){out.push(cur);cur=''}else cur+=ch}
+    out.push(cur);return out};
+  function parseText(t,sep){
+    const lines=String(t||'').replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim());
+    if(lines.length<2)return [];
+    const head=splitLine(lines[0],sep).map(s=>s.trim()),m=headMap(),keys=head.map(h=>m[h]||h);
+    return lines.slice(1).map(l=>{const v=splitLine(l,sep),o={};keys.forEach((k,i)=>{if(k)o[k]=(v[i]||'').trim()});return o});
+  }
+  function tableRows(){
+    const t=$('pc_table');if(!t)return [];
+    return Array.from(t.querySelectorAll('tbody tr')).map(tr=>{
+      const o={};tr.querySelectorAll('[data-k]').forEach(el=>{const v=String(el.value||'').trim();if(v)o[el.dataset.k]=v});return o;
+    }).filter(o=>o.po_number&&o.sku);
+  }
+  function currentRecords(){
+    if(PC.mode==='table')return tableRows();
+    if(PC.mode==='csv')return parseText(PC.csv,PC.csv.indexOf('\t')>=0?'\t':',');
+    let j;try{j=JSON.parse(PC.json||'[]')}catch(e){throw new Error('JSON 解析失败：'+e.message)}
+    if(Array.isArray(j))return j;
+    if(Array.isArray(j.records))return j.records;
+    if(j.csv)return parseText(String(j.csv),',');
+    return [j];
+  }
+  function preview(){
+    const el=$('pc_preview');if(!el)return;
+    let rs=[],err='';
+    try{rs=currentRecords()}catch(e){err=e.message}
+    const miss=rs.filter(r=>!r.po_number||!r.sku).length;
+    const keys=[];rs.slice(0,30).forEach(r=>Object.keys(r||{}).forEach(k=>{if(keys.indexOf(k)<0)keys.push(k)}));
+    let body='<span class="badge">'+esc(MODE_LABEL[PC.mode])+'</span> 已识别 <b>'+rs.length+'</b> 条记录 · '+keys.length+' 个字段';
+    if(err)body='<span class="err">✗ '+esc(err)+'</span>';
+    else if(!rs.length)body+=' <span class="note">— 尚未录入数据，点「填入示例」可快速体验</span>';
+    else if(miss)body+=' <span class="err">⚠ '+miss+' 条缺 采购单号 / SKU，会被后端跳过</span>';
+    else body+=' <span class="ok">✓ 校验通过，可上传并更新网页</span>';
+    if(keys.length)body+='<br/><span class="note">字段：'+esc(keys.join(' · '))+'</span>';
+    el.innerHTML='<p class="note" style="margin:0 0 4px">实时解析预览 · 切换方式或编辑内容即时刷新</p><div>'+body+'</div>';
+    const rc=$('pc_rowcount');if(rc)rc.textContent='有效 '+rs.length+' 行 · 共 '+(($('pc_table')&&$('pc_table').querySelectorAll('tbody tr').length)||0)+' 行';
+  }
+  function rowHtml(data){
+    data=data||{};
+    return '<tr>'+PC.ecols.map(c=>{
+      const v=data[c.key]==null?'':String(data[c.key]);
+      if(c.input==='select'&&c.key==='sku'){
+        return '<td><select data-k="sku" style="min-width:200px"><option value="">选择 SKU / 产品名称</option>'+
+          PC.skuopt.map(o=>'<option value="'+esc(o.sku)+'"'+(o.sku===v?' selected':'')+'>'+esc(o.sku)+' · '+esc(o.name)+(!o.primary&&o.brand?'（'+esc(o.brand)+'）':'')+'</option>').join('')+
+          '<option value="__custom__">＋ 新增同品类品牌 SKU…</option></select></td>';
+      }
+      if(c.input==='select'&&c.key==='category'){
+        return '<td><select data-k="category" style="min-width:140px"><option value="">选择品类</option>'+
+          PC.catopt.map(o=>'<option value="'+esc(o.slug)+'"'+(o.slug===v||o.label===v?' selected':'')+'>'+esc(o.label)+'（'+esc(o.slug)+'）</option>').join('')+'</select></td>';
+      }
+      return '<td><input data-k="'+esc(c.key)+'" value="'+esc(v)+'" placeholder="待补充" style="min-width:110px"/></td>';
+    }).join('')+'<td><button type="button" class="btn sm gray" data-rm="1">移除</button></td></tr>';
+  }
+  function syncRows(){
+    const t=$('pc_table');if(!t)return;
+    PC.rows=Array.from(t.querySelectorAll('tbody tr')).map(tr=>{const o={};tr.querySelectorAll('[data-k]').forEach(el=>o[el.dataset.k]=el.value);return o});
+    savePC();
+  }
+  function bindRows(){
+    const t=$('pc_table');if(!t)return;
+    t.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{b.closest('tr').remove();syncRows();preview()});
+    t.querySelectorAll('[data-k]').forEach(el=>{el.oninput=()=>{syncRows();preview()};el.onchange=()=>{syncRows();preview()}});
+    t.querySelectorAll('select[data-k="sku"]').forEach(s=>s.addEventListener('change',()=>{
+      if(s.value==='__custom__'){
+        const v=prompt('输入新增的同品类品牌 SKU（真实数据，不编造）：');
+        if(!v){s.value='';return}
+        const op=document.createElement('option');op.value=v.trim();op.textContent=v.trim()+' · 新增品牌';s.appendChild(op);s.value=op.value;
+      }
+      const o=PC.skuopt.find(x=>x.sku===s.value),tr=s.closest('tr');
+      if(o&&o.category){const c=tr.querySelector('select[data-k="category"]');if(c)c.value=o.category}
+      syncRows();preview();
+    }));
+  }
+  function renderCollect(){
+    $('pc_modes').querySelectorAll('button[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===PC.mode));
+    const md=PC.modes.find(m=>m.id===PC.mode)||{};
+    $('pc_modehint').innerHTML='<span class="badge">'+esc(MODE_LABEL[PC.mode])+'</span> '+esc(md.hint||'')+' · 四品严格顺序 SKU：'+esc(SKUORD.join(' → '));
+    const body=$('pc_body');
+    if(PC.mode==='table'){
+      body.innerHTML='<div class="row">'+
+        btn('＋ 新增一行',()=>{const t=$('pc_table').querySelector('tbody');t.insertAdjacentHTML('beforeend',rowHtml());bindRows();syncRows();preview()},'sm')+
+        btn('粘贴表格数据填入',()=>{const t=prompt('粘贴表格数据（从 Excel / 表格复制，含表头，制表符或逗号分隔）：');if(!t)return;
+          const rs=parseText(t,t.indexOf('\t')>=0?'\t':',');if(!rs.length){msg('✗ 未解析出数据行，请确认含表头');return}
+          $('pc_table').querySelector('tbody').innerHTML=rs.map(rowHtml).join('');bindRows();syncRows();preview();msg('✓ 已填入 '+rs.length+' 行表格数据',true)},'sm ghost')+
+        btn('清空行',()=>{$('pc_table').querySelector('tbody').innerHTML=rowHtml();bindRows();syncRows();preview()},'sm gray')+
+        '<span class="note" id="pc_rowcount"></span></div>'+
+        '<div class="scroll" style="max-height:420px"><table id="pc_table"><thead><tr>'+PC.ecols.map(c=>'<th>'+esc(c.label)+'</th>').join('')+'<th>操作</th></tr></thead><tbody>'+
+        (PC.rows.length?PC.rows.map(rowHtml).join(''):rowHtml())+'</tbody></table></div>';
+      bindRows();
+    }else if(PC.mode==='csv'){
+      body.innerHTML='<textarea id="pc_csv" rows="7" placeholder="'+esc(tpl.csv_header||'')+'" style="width:100%;min-width:320px">'+esc(PC.csv)+'</textarea>';
+      $('pc_csv').oninput=e=>{PC.csv=e.target.value;savePC();preview()};
+    }else{
+      body.innerHTML='<textarea id="pc_json" rows="9" placeholder=\'[{"采购单号":"PO-...","SKU":"COF-NUJ-001","产品类别":"coffee","产地":"..."}]\' style="width:100%;min-width:320px">'+esc(PC.json)+'</textarea>';
+      $('pc_json').oninput=e=>{PC.json=e.target.value;savePC();preview()};
+    }
+    const sample=PC.mode==='csv'
+      ? btn('填入 CSV 示例',()=>{PC.csv=(tpl.csv_header||'')+'\nPO-TEA-001,TEA-LC-001,tea,,待补充,待补充,哈尼古树茶 / 古茶树,待询价,待补充,待补充,待补充,待补充,待补充,待补充,,,,产地/等级/供应商待补,';$('pc_csv').value=PC.csv;savePC();preview();msg('已填入 CSV 示例（含表头），请改成真实数据再上传',true)},'sm ghost')
+      : PC.mode==='json'
+      ? btn('填入 JSON 示例',()=>{PC.json=JSON.stringify([{'采购单号':'PO-OIL-001','SKU':'OIL-001','产品类别':'essential-oil','产地':'待补充','海拔':'待补充','实拍照片':''}],null,2);$('pc_json').value=PC.json;savePC();preview();msg('已填入 JSON 数组示例，请改成真实数据再上传',true)},'sm ghost')
+      : btn('填入示例行',()=>{PC.rows=[{'po_number':'PO-TEA-001','sku':'TEA-LC-001','category':'tea','origin':'待补充','altitude':'待补充','spec':'哈尼古树茶 / 古茶树','procurement_status':'待询价'}];savePC();renderCollect();msg('已填入示例行，请改成真实数据再上传',true)},'sm ghost');
+    $('pc_actions').innerHTML=btn('上传并更新网页',()=>window.uploadProcurement(),'sm')+sample+
+      btn('下载字段模板',()=>{const u=URL.createObjectURL(new Blob(['\ufeff'+(tpl.csv_header||'')+'\n'],{type:'text/csv'}));const a=document.createElement('a');a.href=u;a.download='云南精品采购数据_字段模板.csv';a.click()},'sm ghost')+
+      btn('表格下拉录入 ↗',()=>{window.open('/procurement','_blank')},'sm ghost')+
+      btn('上传实拍照片 ↗',()=>{TAB='photos';boot()},'sm ghost');
+    preview();
+  }
+  window.setPcMode=m=>{PC.mode=m;savePC();renderCollect();msg('已切换到 '+MODE_LABEL[m],true)};
+  window.uploadProcurement=async()=>{
+    if(!canWrite()){msg('✗ 采集导入需要 owner 权限');return}
+    let payload,rs=[];
+    try{rs=currentRecords()}catch(e){msg('✗ '+e.message);preview();return}
+    if(!rs.length){msg('✗ 当前方式未识别到数据，请先录入或点「填入示例」');preview();return}
+    const miss=rs.filter(r=>!r.po_number||!r.sku).length;
+    if(miss){msg('✗ '+miss+' 条记录缺 采购单号 / SKU，请先补齐');preview();return}
+    if(PC.mode==='table')payload={records:rs};
+    else if(PC.mode==='csv')payload={csv:PC.csv};
+    else payload={json:PC.json};
+    msg('['+MODE_LABEL[PC.mode]+'] 上传 '+rs.length+' 条采购数据中…');
+    const x=await call('/api/ops/procurement/upload','POST',payload);
+    if(x){const bad=(x.results||[]).filter(r=>!r.ok);
+      msg('✓ '+MODE_LABEL[PC.mode]+'：已上传 '+x.succeeded+'/'+x.received+' 条；扩展字段落可见列、实拍照片同步图集、页面即时更新'+(bad.length?'；失败 '+bad.length+' 条：'+bad.map(b=>b.error).join(' / '):''),true);render()}
+  };
   window.delProc=async id=>{if(!confirm('确认删除该采购单？此操作会写入审计日志，用于审查清除不合规记录。'))return;
     const x=await call('/api/ops/procurement/'+encodeURIComponent(id),'DELETE');if(x){msg('✓ 采购单已删除 '+(x.deleted||0)+' 条',true);render()}};
   $('view').innerHTML='<div class="grid">'+
@@ -447,10 +572,12 @@ VIEWS.procurement=async()=>{
     table(['品类','SKU','实拍照片','在库单位','封面'],(pub.categories||[]).map(c=>[esc(c.category),'<span class="mono">'+esc(c.sku)+'</span>',c.photo_count,c.on_hand,c.cover?'<a href="'+esc(c.cover)+'" target="_blank">查看</a>':'—']),'暂无品类数据')+
     '<p class="note">公开接口 '+esc(pub.total_orders||0)+' 张采购单 / '+esc(pub.total_photos||0)+' 张实拍照片；成本、联系方式与访问码不对外暴露，登录后在此中台查看。</p>')+
    panel('云南精品采购数据平台 / 采购数据上传 → 网站后端（多方式采集与导入）',
-    '<p class="note">三种采集方式：<b>① 产品表格直接采集录入</b>（前端平台页下拉菜单逐行填写）· <b>② CSV（含表头）粘贴</b> · <b>③ JSON 数组粘贴</b>。写入 D1 <span class="mono">procurement_orders</span> 可见列，实拍照片 URL 同步进 <span class="mono">product_images</span> 图集，采购模块 / 品类页 / 商城 / 运营看板即时更新。产地/海拔等空值原样落库并标注「待补充」，不编造。<br/>同类产品不同品牌：SKU产品名称 / 品类为下拉菜单，新增品牌填写「品类」即可，扩展字段（品牌、海拔、邮箱（电话）、质量证书、运输方式和数量）全部落可见列。</p>'+
-    '<div class="row">'+(tpl.import_modes||[]).map(m=>'<span class="badge">'+esc(m.label)+'</span>').join(' ')+btn('表格下拉录入 ↗',()=>{window.open('/procurement','_blank')},'sm ghost')+'</div>'+
-    '<div class="row" style="margin-top:10px"><textarea id="pc_data" rows="5" placeholder="'+esc(tpl.csv_header||'')+'" style="width:100%;min-width:320px"></textarea></div>'+
-    '<div class="row">'+btn('上传并更新网页',()=>window.uploadProcurement(),'sm')+btn('填入 CSV 示例',()=>window.fillExample(),'sm ghost')+btn('填入 JSON 示例',()=>window.fillJson(),'sm ghost')+btn('下载字段模板',()=>{const u=URL.createObjectURL(new Blob(['\ufeff'+(tpl.csv_header||'')+'\n'],{type:'text/csv'}));const a=document.createElement('a');a.href=u;a.download='云南精品采购数据_字段模板.csv';a.click()},'sm ghost')+btn('上传实拍照片 ↗',()=>{TAB='photos';boot()},'sm ghost')+'</div>'+
+    '<p class="note">三种采集方式均为可点击切换的真实录入界面：<b>① 产品表格直接采集录入</b>（下拉菜单逐行填写）· <b>② CSV（含表头）粘贴</b> · <b>③ JSON 数组粘贴</b>。写入 D1 <span class="mono">procurement_orders</span> 可见列，实拍照片 URL 同步进 <span class="mono">product_images</span> 图集，采购模块 / 品类页 / 商城 / 运营看板即时更新。产地/海拔等空值原样落库并标注「待补充」，不编造。<br/>同类产品不同品牌：SKU产品名称 / 品类为下拉菜单，新增品牌填写「品类」即可，扩展字段全部落可见列。</p>'+
+    '<nav class="tabs" id="pc_modes" style="margin-bottom:8px">'+['table','csv','json'].map(m=>'<button data-m="'+m+'" class="'+(m===PC.mode?'on':'')+'">'+esc(MODE_LABEL[m])+'</button>').join('')+'</nav>'+
+    '<div class="note" id="pc_modehint" style="margin-bottom:8px"></div>'+
+    '<div id="pc_body"></div>'+
+    '<div id="pc_preview" style="border:1px dashed var(--line);border-radius:10px;padding:10px 12px;margin:10px 0"></div>'+
+    '<div class="row" id="pc_actions"></div>'+
     '<p class="note">可见字段顺序：'+esc((tpl.fields||cols.map(c=>c.label)).join(' · '))+'<br/>四品严格顺序 SKU：'+esc(SKUORD.join(' → '))+' · 下拉菜单选项：'+esc((tpl.sku_options||[]).length)+' 个 SKU / '+esc((tpl.category_options||[]).length)+' 个品类</p>')+
    panel('采购单 · 云南精品采购数据平台可见字段（严格四品顺序，可审查删除不合规记录）',
     table(['顺序'].concat(cols.map(c=>c.label)).concat(['操作']),
@@ -463,6 +590,8 @@ VIEWS.procurement=async()=>{
    '<div class="two">'+panel('入库事件',table(['SKU/产品','事件','数量','时间'],d.receipts.map(x=>[esc(x.product_id),badge(x.event_type),x.quantity,esc(x.created_at)]),'暂无'))+
    panel('库存存在数据',table(['SKU','名称','在库','预留','可售'],d.inventory.map(x=>['<span class="mono">'+esc(x.sku)+'</span>',esc(x.name),x.on_hand,x.reserved,x.available_qty])))+'</div>'+
    panel('实拍照片凭证',table(['产品','图片','封面','排序'],d.images.map(x=>[esc(x.product_id),'<a href="'+esc(x.image_url)+'" target="_blank">'+esc(String(x.image_url).split('/').pop())+'</a>',x.is_cover?'是':'',x.sort_order]),'暂无照片'));
+  $('pc_modes').querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>window.setPcMode(b.dataset.m));
+  renderCollect();
 };
 VIEWS.products=async()=>{
   const [d,s]=await Promise.all([api('/api/ops/products'),api('/api/store/products')]);
