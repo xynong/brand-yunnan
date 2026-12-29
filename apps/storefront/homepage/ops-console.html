@@ -319,7 +319,22 @@ VIEWS.photos=async()=>{
      '<p class="note">上传的实拍照片自动进入 /api/store/catalog 的 gallery，成为全站统一主视觉候选；首页、商城 /shop/、品类页与产品详情页读同一份数据。在「产品与页面统一设置」里可指定主视觉与中英文案。</p>'+
      '<p class="note">照片 URL 已统一：Pages 域 /media/photos/... 会返回 HTML（破图），所有接口自动规范化为 Worker 域 '+esc('https://apixyong.ccwu.cc')+'/media/photos/...。</p>'+
      '<div class="row"><a class="btn ghost sm" href="/coffee" target="_blank">咖啡页 ↗</a><a class="btn ghost sm" href="/tea" target="_blank">古树茶页 ↗</a><a class="btn ghost sm" href="/truffle" target="_blank">黑松露页 ↗</a><a class="btn ghost sm" href="/oil" target="_blank">精油页 ↗</a><a class="btn ghost sm" href="/shop/" target="_blank">商城 ↗</a></div>')+
-   panel('已上传照片（可删除不合规照片，立即从页面图集移除）',table(['SKU / 产品','图片','封面','排序','操作'],(d.uploaded||[]).map(x=>[esc(x.product_id),'<a href="'+esc(x.image_url)+'" target="_blank">'+esc(String(x.image_url).split('/').pop())+'</a>',x.is_cover?'是':'',x.sort_order,btn('删除',()=>window.delPhoto(x.id),'sm ghost')]),'暂无上传照片（当前使用站点既有真实产品照片）'));
+   panel('四品全部照片（含预置旧照片 · 可审查删除，立即从页面图集与主视觉移除）',
+     '<p class="note">删除任意一张照片（预置旧照片 / /assets/ 品牌占位图 / 新上传照片）后，全站首页、商城、品类页与详情页即时减少该图；如需撤销，可在下方「已隐藏照片」恢复。</p>'+
+     (d.categories||[]).map(c=>'<div style="margin:10px 0"><b>'+esc(c.name)+'</b> <span class="mono">'+esc(c.sku)+'</span> · '+(c.photos||[]).length+' 张'+
+       '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px">'+
+       (c.photos||[]).map(u=>'<div style="width:132px;border:1px solid var(--line);border-radius:8px;padding:6px;text-align:center;background:#fff">'+
+         '<img src="'+esc(u)+'" alt="图集照片" referrerpolicy="no-referrer" onerror="this.style.opacity=.2" style="width:120px;height:120px;object-fit:cover;border-radius:4px;display:block">'+
+         '<div class="mono" style="font-size:10px;word-break:break-all;margin:6px 0;color:var(--muted)">'+esc(String(u).split('/').pop())+'</div>'+
+         (u===c.cover?'<div style="font-size:10px;color:#a6633c;margin-bottom:4px">当前封面</div>':'')+
+         btn('删除',()=>window.hidePhoto(u),'sm ghost')+'</div>').join('')+
+       '</div></div>').join(''))+
+   panel('已隐藏 / 已删除照片（可恢复）',(d.hidden||[]).length?
+     '<div style="display:flex;flex-wrap:wrap;gap:8px">'+(d.hidden||[]).map(u=>'<span class="badge mono" style="word-break:break-all">'+esc(String(u).split('/').pop())+' '+btn('恢复',()=>window.unhidePhoto(u),'sm ghost')+'</span>').join('')+'</div>'
+     :'<p class="note">暂无已隐藏照片</p>');
+  window.hidePhoto=async u=>{if(!confirm('确认删除这张照片？将从全站图集与主视觉移除，可在「已隐藏照片」恢复。\n'+u))return;
+    const x=await call('/api/ops/photos/hide','POST',{url:u});if(x){msg('✓ 照片已删除，当前图集共 '+x.photo_count+' 张',true);render()}};
+  window.unhidePhoto=async u=>{const x=await call('/api/ops/photos/unhide','POST',{url:u});if(x){msg('✓ 已恢复，当前图集共 '+x.photo_count+' 张',true);render()}};
   window.delPhoto=async id=>{if(!confirm('确认删除这张照片？将从 D1 图集与 R2 移除，页面图集即时减少一张。'))return;
     const x=await call('/api/ops/photos/'+encodeURIComponent(id),'DELETE');if(x){msg('✓ 照片已删除，当前共 '+x.photo_count+' 张',true);render()}};
 };

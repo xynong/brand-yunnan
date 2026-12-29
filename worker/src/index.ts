@@ -1376,9 +1376,19 @@ async function adsPayload(env: Env) {
 }
 
 // 照片清单 = CSV 生成的既有实拍图集（10 张真实照片） + D1/R2 上传的新照片（自动叠加）
+// owner 删除/隐藏的照片 URL 清单（含预置旧照片：SEED_PRODUCTS.gallery / products.cover_url / /assets/）
+async function hiddenPhotos(env: Env): Promise<Set<string>> {
+  let arr: any[] = [];
+  try { arr = JSON.parse(await getSetting(env, 'hidden_photos') || '[]'); } catch { arr = []; }
+  return new Set(cleanPhotoList(Array.isArray(arr) ? arr : []));
+}
+async function saveHiddenPhotos(env: Env, set: Set<string>) {
+  await setSetting(env, 'hidden_photos', JSON.stringify(Array.from(set)));
+}
 async function photoManifest(env: Env) {
   const seedBySku: Record<string, any> = {};
   for (const p of SEED_PRODUCTS) seedBySku[p.sku] = p;
+  const hidden = await hiddenPhotos(env);
   const rows = await env.DB.prepare(
     `SELECT p.id,p.sku,p.name,c.slug AS category,p.cover_url FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.status='published'`
   ).all<any>().catch(() => ({ results: [] as any[] }));
@@ -1392,16 +1402,17 @@ async function photoManifest(env: Env) {
     const base: string[] = Array.isArray(seed.gallery) ? [...seed.gallery] : [];
     if (r.cover_url && !base.includes(String(r.cover_url))) base.unshift(String(r.cover_url));
     const extra = (byProduct[String(r.id)] || []).map((u: any) => String(u.image_url)).filter(Boolean);
-    const photos = cleanPhotoList([...base, ...extra]);
+    // 过滤 owner 删除/隐藏的照片（含预置旧照片），全站图集与主视觉即时生效
+    const photos = cleanPhotoList([...base, ...extra]).filter(u => !hidden.has(u));
     return {
       slug: String(r.category || ''), name: CATEGORY_LABEL[String(r.category)] || String(r.name),
-      sku: String(r.sku), cover: photos[0] || normalizePhotoUrl(r.cover_url), photos,
-      photo_count: photos.length, uploaded_count: extra.length,
-      csv_photos: base.length,
+      sku: String(r.sku), cover: photos[0] || '', photos,
+      photo_count: photos.length, uploaded_count: extra.filter(u => !hidden.has(normalizePhotoUrl(u))).length,
+      csv_photos: base.filter(u => !hidden.has(normalizePhotoUrl(u))).length,
     };
   }).sort((a, b) => catRank(a.slug) - catRank(b.slug));
   return {
-    ok: true, order: CATEGORY_ORDER, categories,
+    ok: true, order: CATEGORY_ORDER, categories, hidden: Array.from(hidden), hidden_count: hidden.size,
     total_photos: categories.reduce((s, c) => s + c.photo_count, 0),
     source: 'product-catalog.csv gallery + R2 photos + D1 product_images',
   };
@@ -2482,9 +2493,48 @@ export default {
         const nxt = await env.DB.prepare(`SELECT image_url FROM product_images WHERE product_id=? ORDER BY sort_order,id LIMIT 1`).bind(row.product_id).first<any>();
         await env.DB.prepare(`UPDATE products SET cover_url=? WHERE id=?`).bind(nxt?.image_url || null, row.product_id).run();
       }
+      // 同步加入隐藏清单，避免预置旧照片（SEED_PRODUCTS.gallery / cover_url）里同 URL 复活
+      const hid = await hiddenPhotos(env);
+      hid.add(normalizePhotoUrl(row.image_url));
+      await saveHiddenPhotos(env, hid);
       await audit(env, (await resolveAccess(request, env))!, 'PHOTO_DELETE', url.pathname, 'id='+id+' key='+(row.object_key||''));
       const m = await photoManifest(env);
       return json({ok:true, deleted:id, photo_count:m.total_photos},200,origin);
+    }
+    // 删除/隐藏照片（含预置旧照片：SEED_PRODUCTS.gallery / products.cover_url / /assets/ 品牌占位图）
+    // body: {url} | {urls:[...]} | {id}；owner 审查后执行，页面图集与主视觉即时减少
+    if (url.pathname === '/api/ops/photos/hide' && request.method === 'POST') {
+      if(!await authorized(request,env)) return json({error:'Unauthorized'},401,origin);
+      const b = await body(request);
+      const urls: string[] = cleanPhotoList(Array.isArray(b?.urls) ? b.urls : (b?.url ? [b.url] : []));
+      if (b?.id) {
+        const row = await env.DB.prepare(`SELECT image_url,object_key FROM product_images WHERE id=?`).bind(String(b.id)).first<any>();
+        if (row) {
+          urls.push(normalizePhotoUrl(row.image_url));
+          await env.DB.prepare(`DELETE FROM product_images WHERE id=?`).bind(String(b.id)).run();
+          if (row.object_key) { try { await env.ASSETS.delete(row.object_key); } catch {} }
+        }
+      }
+      if (!urls.length) return json({error:'url / urls / id required'},400,origin);
+      const hid = await hiddenPhotos(env);
+      for (const u of urls) hid.add(u);
+      await saveHiddenPhotos(env, hid);
+      await audit(env, (await resolveAccess(request, env))!, 'PHOTO_HIDE', url.pathname, 'urls='+urls.join(' | '));
+      const m = await photoManifest(env);
+      return json({ok:true, hidden:urls, hidden_count:m.hidden_count, photo_count:m.total_photos},200,origin);
+    }
+    // 恢复被隐藏的照片（owner）
+    if (url.pathname === '/api/ops/photos/unhide' && request.method === 'POST') {
+      if(!await authorized(request,env)) return json({error:'Unauthorized'},401,origin);
+      const b = await body(request);
+      const urls: string[] = cleanPhotoList(Array.isArray(b?.urls) ? b.urls : (b?.url ? [b.url] : []));
+      if (!urls.length) return json({error:'url / urls required'},400,origin);
+      const hid = await hiddenPhotos(env);
+      for (const u of urls) hid.delete(u);
+      await saveHiddenPhotos(env, hid);
+      await audit(env, (await resolveAccess(request, env))!, 'PHOTO_UNHIDE', url.pathname, 'urls='+urls.join(' | '));
+      const m = await photoManifest(env);
+      return json({ok:true, restored:urls, hidden_count:m.hidden_count, photo_count:m.total_photos},200,origin);
     }
     // 删除不合规采购单（owner 人工审查）
     if (url.pathname.startsWith('/api/ops/procurement/') && request.method === 'DELETE') {
