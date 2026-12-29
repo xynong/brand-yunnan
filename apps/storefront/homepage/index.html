@@ -74,7 +74,7 @@ nav.links a:hover:after{width:100%}
 .hero-stats{position:relative;z-index:3;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:rgba(255,253,249,.6);backdrop-filter:blur(6px)}
 .hero-stats div{padding:24px 26px;border-right:1px solid var(--line)}
 .hero-stats div:last-child{border:0}
-.hero-stats b{display:block;font-family:var(--serif);font-size:30px;color:var(--forest);line-height:1}
+.hero-stats b{display:block;font-family:var(--serif);font-size:26px;color:var(--forest);line-height:1.1;white-space:nowrap}
 .hero-stats span{font-size:11px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
 /* philosophy */
 .philosophy{background:var(--paper)}
@@ -168,7 +168,7 @@ footer{background:var(--ink);color:#E8E5DD;padding:70px 0 28px}
 #status.ok i{background:#7FC8A0}
 .reveal{opacity:0;transform:translateY(22px);transition:.8s cubic-bezier(.2,.7,.3,1)}
 .reveal.in{opacity:1;transform:none}
-@media(max-width:1000px){.pgrid{grid-template-columns:repeat(2,1fr)}.sysgrid{grid-template-columns:1fr 1fr}.fgrid{grid-template-columns:1fr 1fr}.hero-stats{grid-template-columns:repeat(2,1fr)}.hero-stats div:nth-child(2){border-right:0}}
+@media(max-width:1000px){.pgrid{grid-template-columns:repeat(2,1fr)}.sysgrid{grid-template-columns:1fr 1fr}.fgrid{grid-template-columns:1fr 1fr}.hero-stats{grid-template-columns:repeat(2,1fr)}.hero-stats div:nth-child(2){border-right:0}.hero-stats b{font-size:20px}.hero-stats div:nth-child(-n+2){border-bottom:1px solid var(--line)}}
 @media(max-width:720px){nav.links{display:none;position:absolute;top:100%;left:0;right:0;background:var(--paper);flex-direction:column;padding:22px 6vw;box-shadow:var(--shadow);align-items:flex-start;gap:14px}nav.links.open{display:flex}.burger{display:block}.pgrid,.phi-grid,.tsteps,.sysgrid,.contact-grid,.news-grid,.fgrid{grid-template-columns:1fr}.hero-meta{display:none}.news-side{border-left:0;border-top:1px solid rgba(255,255,255,.4);padding:26px 0 0}.brand em{display:none}.sec-head{margin-bottom:36px}}
 </style>
 </head>
@@ -211,10 +211,10 @@ footer{background:var(--ink);color:#E8E5DD;padding:70px 0 28px}
 </section>
 
 <div class='wrap hero-stats'>
-  <div><b>25° N</b><span data-zh='咖啡种植黄金带' data-en='Coffee Golden Belt'>咖啡种植黄金带</span></div>
-  <div><b>1,500 m</b><span data-zh='火山灰庄园海拔' data-en='Volcanic-ash Estate'>火山灰庄园海拔</span></div>
-  <div><b>89</b><span data-zh='铁皮卡杯测分' data-en='Typica Cupping Score'>铁皮卡杯测分</span></div>
-  <div><b>100%</b><span data-zh='批次可追溯' data-en='Batch Traceable'>批次可追溯</span></div>
+  <div><b data-zh='精品咖啡' data-en='COFFEE'>精品咖啡</b><span data-zh='怒江云蔓 · 铁皮卡杯测 89 分' data-en='Yunman Estate · Typica 89'>怒江云蔓 · 铁皮卡杯测 89 分</span></div>
+  <div><b data-zh='古树茶' data-en='ANCIENT TEA'>古树茶</b><span data-zh='山野自然之味 · 云南古树' data-en='Pure Flavor · Ancient Roots'>山野自然之味 · 云南古树</span></div>
+  <div><b data-zh='黑松露' data-en='TRUFFLE'>黑松露</b><span data-zh='自然生长 · 当季冷链直达' data-en='Wild Harvest · Cold-Chain'>自然生长 · 当季冷链直达</span></div>
+  <div><b data-zh='植物精油' data-en='ESSENTIAL OIL'>植物精油</b><span data-zh='植物来源 · 云南气味地图' data-en='Plant-Derived · Yunnan Scent Map'>植物来源 · 云南气味地图</span></div>
 </div>
 
 <section class='sec philosophy' id='origin'>

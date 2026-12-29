@@ -428,6 +428,22 @@ async function ensureOpsPlatform(env: Env) {
       const mk = (name: string, role: string) => ({ id: rid(), name, role, token: `XYONG-${role.toUpperCase()}-${crypto.randomUUID().replace(/-/g, '').slice(0, 20).toUpperCase()}` });
       const keys = [mk('站点所有者', 'owner'), mk('自动化 Agent', 'agent'), mk('只读审阅', 'viewer')];
       for (const k of keys) await env.DB.prepare(`INSERT INTO access_keys (id,name,token,role) VALUES (?,?,?,?)`).bind(k.id, k.name, k.token, k.role).run();
+      await notifyOwner(env, 'XYONG 中台初始访问码', keys.map(k => `${k.role}: ${k.token}`));
+    } else {
+      // 防锁死自愈：绝不允许「无任何有效 owner 密钥」把站点所有者关在中台之外。
+      // 若 owner 密钥被停用（active=0）导致 roles=0，恢复其 active=1（保留原 token，已缓存的凭据立即生效）；
+      // 若 owner 行缺失则重建并把明文访问码发到所有者邮箱。
+      const activeOwner = Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM access_keys WHERE role='owner' AND active=1`).first<any>())?.n || 0);
+      if (!activeOwner) {
+        const ownerRow = await env.DB.prepare(`SELECT id FROM access_keys WHERE role='owner' ORDER BY created_at LIMIT 1`).first<any>();
+        if (ownerRow) {
+          await env.DB.prepare(`UPDATE access_keys SET active=1 WHERE role='owner'`).run().catch(() => {});
+        } else {
+          const token = `XYONG-OWNER-${crypto.randomUUID().replace(/-/g, '').slice(0, 20).toUpperCase()}`;
+          await env.DB.prepare(`INSERT INTO access_keys (id,name,token,role) VALUES (?,?,?,?)`).bind(rid(), '站点所有者', token, 'owner').run().catch(() => {});
+          await notifyOwner(env, 'XYONG 中台 owner 访问码已重建', [`owner: ${token}`]);
+        }
+      }
     }
     const rn = Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM shipping_rates`).first<any>())?.n || 0);
     if (!rn) {
