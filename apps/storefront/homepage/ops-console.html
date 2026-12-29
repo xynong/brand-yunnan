@@ -49,6 +49,17 @@ tr:hover td{background:#fafcfb}.mono{font-family:ui-monospace,Consolas,monospace
 .bars{display:flex;align-items:flex-end;gap:5px;height:90px;margin-top:10px}.bars div{background:var(--brand);opacity:.85;min-width:8px;flex:1;border-radius:3px 3px 0 0;position:relative}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:900px){.two{grid-template-columns:1fr}}
 .pill{font-size:11px;padding:3px 9px;border:1px solid var(--line);border-radius:14px;color:var(--muted);background:#fff}
+.ck{width:15px;height:15px;accent-color:var(--brand);cursor:pointer;vertical-align:middle}
+.batchbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:var(--brand2);border:1px solid #cfe7dc;border-radius:10px;padding:10px 14px;margin-bottom:12px}
+.batchbar .cnt{font-weight:700;color:var(--brand)}
+#modalBg{position:fixed;inset:0;z-index:120;background:rgba(16,32,48,.45);display:none;align-items:center;justify-content:center;padding:16px}
+#modalBg.on{display:flex}
+#modalCard{background:#fff;border-radius:14px;max-width:640px;width:100%;max-height:86vh;overflow:auto;padding:20px 22px;box-shadow:0 18px 50px rgba(16,32,48,.25)}
+#modalCard h3{margin:0 0 12px;font-size:16px;display:flex;align-items:center;gap:10px}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:8px 12px;font-size:12.5px}
+.kv .k{color:var(--muted)}
+.kv .v{word-break:break-word}
+.kv .pre{white-space:pre-wrap;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;background:#fafbfc;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 </style>
 </head>
 <body>
@@ -90,6 +101,7 @@ tr:hover td{background:#fafcfb}.mono{font-family:ui-monospace,Consolas,monospace
 <div class="wrap">
   <div id="msg" class="note"></div>
   <div id="toast" role="status" aria-live="polite"></div>
+  <div id="modalBg" onclick="if(event.target===this)closeModal()"><div id="modalCard"></div></div>
   <nav class="tabs" id="tabs"></nav>
   <div id="view"></div>
   <div class="foot">XYONG 云南精品园 · 数据来自 Cloudflare D1 真实业务表 · 所有写操作写入 audit_log 审计</div>
@@ -408,14 +420,49 @@ VIEWS.shipping=async()=>{
     '写入后客户在 /track 可自助查看');
 };
 VIEWS.support=async()=>{
-  const d=await api('/api/ops/support');
-  window.reply=async(id)=>{if(await call('/api/ops/support/'+id,'PATCH',{status:'replied',reply:$('rp_'+id).value}))render()};
+  const [d,od]=await Promise.all([api('/api/ops/support'),api('/api/ops/orders').catch(()=>({orders:[]}))]);
+  const orders=od.orders||[];
+  const tickets=d.tickets||[];
+  const orderByNo={};orders.forEach(o=>{orderByNo[o.order_no]=o});
+  window.reply=async(id)=>{
+    const v=($('rp_'+id).value||'').trim();
+    if(!v){msg('✗ 请先填写回复内容');return}
+    if(await call('/api/ops/support/'+id,'PATCH',{status:'replied',reply:v}))render();
+  };
   window.closeT=async(id)=>{if(await call('/api/ops/support/'+id,'PATCH',{status:'closed'}))render()};
-  $('view').innerHTML='<div class="grid">'+kpi('工单总数',d.tickets.length,'')+kpi('未处理',(d.stats||[]).find(x=>x.status==='open')?.count||0,'')+'</div>'+
-   panel('客服工单 / 支持',table(['工单号','邮箱','主题','内容','状态','回复','操作'],d.tickets.map(x=>[
-     '<span class="mono">'+esc(x.ticket_no)+'</span>',esc(x.email),esc(x.topic),esc(x.message).slice(0,180),badge(x.status),esc(x.reply||'—'),
-     '<div class="row" style="margin:0"><input id="rp_'+esc(x.id)+'" placeholder="回复内容" style="min-width:150px"/>'+btn('回复',()=>window.reply(x.id),'sm')+btn('关闭',()=>window.closeT(x.id),'sm gray')+'</div>'
-   ]),'暂无工单'),'回复会发邮件给客户');
+  window.fillReply=(id,txt)=>{$('rp_'+id).value=txt;$('rp_'+id).focus()};
+  const topicLabel=t=>({'product':'产品咨询','shipping':'物流 / 交付','order':'订单咨询','payment':'支付','refund':'退换货'}||{})[t]||t||'咨询';
+  const cards=tickets.map(x=>{
+    const o=x.order_no?orderByNo[x.order_no]:null;
+    const orderHtml=o
+      ? '<div class="note" style="background:#fafbfc;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0">'+
+          '<b>关联订单</b> <span class="mono">'+esc(o.order_no)+'</span> · '+badge(o.status)+' · '+(o.items_summary?esc(o.items_summary)+' · ':'')+'金额 '+usd(o.total_usd)+
+          '<br/>承运 '+esc(o.carrier||'—')+' · 运单 <span class="mono">'+esc(o.tracking_number||'—')+'</span> · 物流状态 '+badge(o.shipment_status||'—')+
+        '</div>'
+      : (x.order_no?'<p class="note">关联订单 <span class="mono">'+esc(x.order_no)+'</span>（订单明细未匹配）</p>':'');
+    const quick=[
+      '您好，感谢咨询。我们已收到您的消息，正在核实订单与产品资料，稍后给您明确答复。',
+      '您好，该订单已安排发货，物流单号与最新进度可在 xyong.ccwu.cc/track 输入订单号自助查询。',
+      '您好，产品产地与规格以商品页实拍和标注为准；尚未补齐的检测/成分资料我们如实标注「待补充」，不编造，确认后立即同步给您。'
+    ].map(q=>'<button class="btn ghost sm" style="font-size:11px" onclick="fillReply(\''+esc(x.id)+'\','+JSON.stringify(q).replace(/"/g,'&quot;')+')">套用话术</button>').join(' ');
+    return '<article style="border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px">'+
+      '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">'+
+        '<b class="mono">'+esc(x.ticket_no)+'</b>'+badge(x.status)+'<span class="pill">'+esc(topicLabel(x.topic))+'</span>'+
+        '<span class="sp" style="flex:1"></span><span class="note">'+esc(x.created_at||'')+'</span>'+
+      '</div>'+
+      '<div class="kv" style="grid-template-columns:76px 1fr">'+
+        '<div class="k">客户</div><div class="v">'+esc(x.name||'—')+' · <span class="mono">'+esc(x.email||'—')+'</span>'+(x.order_no?' · 订单 <span class="mono">'+esc(x.order_no)+'</span>':'')+'</div>'+
+        '<div class="k">咨询内容</div><div class="v" style="background:#fffaf0;border-left:3px solid var(--warn);padding:8px 10px;border-radius:6px">'+esc(x.message||'（无内容）')+'</div>'+
+      '</div>'+
+      orderHtml+
+      (x.reply?'<div class="note" style="background:var(--brand2);border-left:3px solid var(--brand);padding:8px 10px;border-radius:6px;margin:8px 0"><b>已回复：</b>'+esc(x.reply)+'</div>':'')+
+      '<div class="row" style="margin-top:10px"><textarea id="rp_'+esc(x.id)+'" rows="2" placeholder="输入给 '+esc(x.name||'客户')+' 的回复（发送后会发邮件到 '+esc(x.email||'客户邮箱')+'）" style="flex:1;min-width:240px"></textarea></div>'+
+      '<div class="row" style="margin:6px 0 0">'+btn('发送回复',()=>window.reply(x.id),'sm')+btn('关闭工单',()=>window.closeT(x.id),'sm gray')+quick+'</div>'+
+    '</article>';
+  }).join('');
+  $('view').innerHTML=
+   '<div class="grid">'+kpi('工单总数',tickets.length,'')+kpi('待回复',tickets.filter(x=>x.status==='open').length,'')+kpi('已回复',tickets.filter(x=>x.status==='replied').length,'')+'</div>'+
+   panel('客服工单 / 订单咨询',cards||'<p class="note">暂无工单</p>','完整展示咨询内容与关联订单 · 回复发邮件给客户');
 };
 VIEWS.procurement=async()=>{
   const [d,tpl,pub]=await Promise.all([api('/api/ops/procurement'),api('/api/ops/procurement/template'),api('/api/store/procurement').catch(()=>({}))]);
@@ -624,20 +671,77 @@ VIEWS.products=async()=>{
   ])),'公开接口 /api/store/products 只返回 published 且分类 active=1 的商品')+
   panel('分类',table(['id','slug','名称'],(d.categories||[]).map(x=>[x.id,'<span class="mono">'+esc(x.slug)+'</span>',esc(x.name)])));
 };
+window.closeModal=()=>{$('modalBg').classList.remove('on')};
 VIEWS.agent=async()=>{
   const [t,r,s]=await Promise.all([api('/api/ops/agent/tasks'),api('/api/ops/agent/runs'),api('/api/agent/status').catch(()=>null)]);
-  window.approve=async(id,st)=>{if(await call('/api/ops/agent/tasks/'+id,'PUT',{status:st}))render()};
+  const tasks=t.tasks||[];
+  window.approve=async(id,st)=>{if(await call('/api/ops/agent/tasks/'+id,'PUT',{status:st})){closeModal();render()}};
   window.execute=async(id)=>{const d=await call('/api/ops/agent/execute','POST',{task_id:id});if(d)render()};
   window.runAgent=async()=>{if(await call('/api/ops/agent/run','POST',{}))render()};
+  window.openTask=id=>{
+    const x=tasks.find(k=>k.id===id);if(!x)return;
+    let payload=esc(x.payload_json||'—');
+    try{payload=esc(JSON.stringify(JSON.parse(x.payload_json),null,2))}catch{}
+    $('modalCard').innerHTML=
+      '<h3>'+esc(x.title)+' '+badge(x.status)+'</h3>'+
+      '<div class="kv">'+
+        '<div class="k">任务 ID</div><div class="v mono">'+esc(x.id)+'</div>'+
+        '<div class="k">Agent</div><div class="v">'+esc(x.agent_name)+'</div>'+
+        '<div class="k">任务类型</div><div class="v mono">'+esc(x.task_type)+'</div>'+
+        '<div class="k">优先级 / 状态</div><div class="v">'+badge(x.priority)+' '+badge(x.status)+'</div>'+
+        '<div class="k">生成时间</div><div class="v">'+esc(x.created_at||'—')+'</div>'+
+        '<div class="k">建议说明</div><div class="v">'+esc(x.recommendation||'—')+'</div>'+
+        '<div class="k">任务参数</div><div class="v pre">'+payload+'</div>'+
+      '</div>'+
+      '<div class="row" style="margin-top:14px">'+
+        (x.status==='open'?btn('批准此任务',()=>window.approve(x.id,'approved'),'sm')+btn('驳回此任务',()=>window.approve(x.id,'rejected'),'sm gray'):'<span class="note">该任务已处理</span>')+
+        btn('关闭',()=>closeModal(),'sm ghost')+
+      '</div>';
+    $('modalBg').classList.add('on');
+  };
+  const selected=new Set();
+  const syncBar=()=>{
+    const c=$('selCnt');if(c)c.textContent='已选 '+selected.size+' 项';
+    const all=$('ckAll');if(all)all.checked=selected.size>0&&selected.size===tasks.length;
+  };
+  window.ckOne=id=>{const el=$('ck_'+id);if(el.checked)selected.add(id);else selected.delete(id);syncBar()};
+  window.ckAll=()=>{
+    const on=$('ckAll').checked;
+    tasks.forEach(x=>{const el=$('ck_'+x.id);if(el)el.checked=on});
+    selected.clear();if(on)tasks.forEach(x=>selected.add(x.id));
+    syncBar();
+  };
+  window.batchTasks=async st=>{
+    const ids=[...selected];
+    if(!ids.length){msg('✗ 请先勾选要处理的任务（或点「全选」）');return}
+    const label=st==='rejected'?'驳回':st==='approved'?'批准':'更新';
+    if(!confirm('确定'+label+'选中的 '+ids.length+' 条任务？'))return;
+    const d=await call('/api/ops/agent/tasks/batch','POST',{ids,status:st});
+    if(d){msg('✓ 已'+label+' '+d.changed+'/'+d.requested+' 条任务（已记入审计日志）',true);render()}
+  };
+  window.rejectAll=async()=>{
+    if(!tasks.length){msg('✗ 当前没有待审任务');return}
+    if(!confirm('确定一键驳回全部 '+tasks.length+' 条待审任务？此操作会写入审计日志。'))return;
+    const d=await call('/api/ops/agent/tasks/batch','POST',{ids:tasks.map(x=>x.id),status:'rejected'});
+    if(d){msg('✓ 已驳回全部 '+d.changed+' 条待审任务',true);render()}
+  };
   $('view').innerHTML=
-   '<div class="grid">'+kpi('待审任务',(t.tasks||[]).length,'')+kpi('高优先级',(t.tasks||[]).filter(x=>x.priority==='high').length,'')+kpi('已执行动作',(r.runs||[]).length,'')+
+   '<div class="grid">'+kpi('待审任务',tasks.length,'')+kpi('高优先级',tasks.filter(x=>x.priority==='high').length,'')+kpi('已执行动作',(r.runs||[]).length,'')+
     kpi('Agent 通道',s?'在线':'需 agent/owner 码','Level 0-3 策略')+'</div>'+
-   panel('审查并下达执行','<p class="note">自动化 Agent（Cron / 手动触发）只生成待审任务。你批准（approved）后再点「下达执行」，系统按白名单真实落库并写入审计日志；支付确认、退款、删除证据永不自动化。</p>'+
+   panel('审查并下达执行','<p class="note">自动化 Agent（Cron / 手动触发）只生成待审任务。勾选后可批量驳回/批准；点「打开」查看任务完整参数。批准（approved）后再点「下达执行」，系统按白名单真实落库并写入审计日志；支付确认、退款、删除证据永不自动化。</p>'+
     '<div class="row">'+btn('运行一次 Agent 巡检',()=>window.runAgent(),'sm ghost')+'</div>')+
-   panel('待审任务',table(['Agent','类型','优先级','标题','建议','状态','操作'],(t.tasks||[]).map(x=>[
-     esc(x.agent_name),'<span class="mono">'+esc(x.task_type)+'</span>',badge(x.priority),esc(x.title),'<span class="note">'+esc(x.recommendation)+'</span>',badge(x.status),
-     '<div class="row" style="margin:0">'+btn('批准',()=>window.approve(x.id,'approved'),'sm')+btn('驳回',()=>window.approve(x.id,'rejected'),'sm gray')+'</div>'
-   ]),'暂无待审任务'),'批准后在下方执行队列下达')+
+   panel('待审任务',
+     '<div class="batchbar"><input type="checkbox" class="ck" id="ckAll" onchange="ckAll()"/><b>全选</b>'+
+     '<span class="cnt" id="selCnt">已选 0 项</span>'+
+     btn('批量驳回',()=>window.batchTasks('rejected'),'sm gray')+
+     btn('批量批准',()=>window.batchTasks('approved'),'sm')+
+     btn('一键驳回全部',()=>window.rejectAll(),'sm gray')+
+     '<span class="note">支持多选后一次处理，驳回/批准均写入 audit_log</span></div>'+
+     table(['选','Agent','类型','优先级','标题','建议','状态','操作'],tasks.map(x=>[
+       '<input type="checkbox" class="ck" id="ck_'+esc(x.id)+'" onchange="ckOne(\''+esc(x.id)+'\')"/>',
+       esc(x.agent_name),'<span class="mono">'+esc(x.task_type)+'</span>',badge(x.priority),esc(x.title),'<span class="note">'+esc(x.recommendation)+'</span>',badge(x.status),
+       '<div class="row" style="margin:0">'+btn('打开',()=>window.openTask(x.id),'sm ghost')+btn('批准',()=>window.approve(x.id,'approved'),'sm')+btn('驳回',()=>window.approve(x.id,'rejected'),'sm gray')+'</div>'
+     ]),'暂无待审任务'),'点「打开」看详情 · 勾选后批量处理')+
    panel('执行队列（已批准任务）','<p class="note">如需执行已批准任务，请在任务列表批准后立即使用浏览器控制台或中台「批准」后的执行按钮；也可调用 POST /api/ops/agent/execute 传 task_id。</p>'+
      '<div class="row"><input id="exec_id" placeholder="已批准任务 id" style="min-width:260px"/>'+btn('下达执行',()=>{const id=$('exec_id').value.trim();if(id)window.execute(id)},'sm')+'</div>')+
    panel('执行记录',table(['动作','任务','执行者','结果','详情','时间'],(r.runs||[]).map(x=>[esc(x.action),'<span class="mono">'+esc(String(x.task_id).slice(0,8))+'</span>',esc(x.actor),badge(x.result),esc(x.detail),esc(x.created_at)]),'暂无执行记录'));

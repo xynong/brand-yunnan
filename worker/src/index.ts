@@ -2374,6 +2374,24 @@ export default {
       await env.DB.prepare(`UPDATE agent_tasks SET status=?,completed_at=CASE WHEN ? IN ('completed','rejected') THEN CURRENT_TIMESTAMP ELSE completed_at END WHERE id=?`).bind(status,status,id).run(); return json({ok:true},200,origin);
     }
 
+    // 批量审批待审任务（多选驳回 / 批准）：ids + status，逐条更新并写审计日志
+    if (url.pathname === '/api/ops/agent/tasks/batch' && request.method === 'POST') {
+      const acc = await resolveAccess(request, env);
+      if(!acc) return json({error:'Unauthorized'},401,origin);
+      const b = await body(request);
+      const status = String(b?.status || '');
+      if(!['open','approved','completed','rejected'].includes(status)) return json({error:'Invalid status'},400,origin);
+      const ids: string[] = (Array.isArray(b?.ids) ? b.ids : []).map(String).filter(Boolean).slice(0, 500);
+      if(!ids.length) return json({error:'ids required'},400,origin);
+      let changed = 0;
+      for (const id of ids) {
+        const r = await env.DB.prepare(`UPDATE agent_tasks SET status=?,completed_at=CASE WHEN ? IN ('completed','rejected') THEN CURRENT_TIMESTAMP ELSE completed_at END WHERE id=?`).bind(status,status,id).run();
+        changed += Number(r?.meta?.changes || 0);
+      }
+      await audit(env, acc, 'AGENT_BATCH_' + status.toUpperCase(), url.pathname, `${status} x${changed} / ${ids.length} ids`);
+      return json({ok:true, status, requested: ids.length, changed},200,origin);
+    }
+
     if (url.pathname.startsWith('/api/ops/assets/') && request.method === 'PUT') {
       if(!await authorized(request,env)) return json({error:'Unauthorized'},401,origin);
       const key = decodeURIComponent(url.pathname.slice('/api/ops/assets/'.length)).replace(/^\/+/, '');
