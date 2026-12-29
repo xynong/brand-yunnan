@@ -434,6 +434,16 @@
       return o;
     }).filter(function(o){return o.po_number&&o.sku});
   }
+  function headMap(){
+    var map={'产品名称':'product_name','采购单价':'unit_cost_cny','SKU产品名称':'sku','品类':'category'};
+    COLS.forEach(function(c){map[c.csv]=c.key;map[c.label]=c.key;map[c.key]=c.key});
+    return map;
+  }
+  function normRec(r){
+    var map=headMap(),o={};
+    Object.keys(r||{}).forEach(function(k){o[map[String(k).trim()]||String(k).trim()]=r[k]});
+    return o;
+  }
   function parseDelimited(text,sep){
     var lines=String(text).replace(/^\uFEFF/,'').split(/\r?\n/).filter(function(l){return l.trim()});
     if(lines.length<2)return [];
@@ -443,8 +453,7 @@
         else if(ch===sep&&!q){out.push(cur);cur=''}else cur+=ch}
       out.push(cur);return out}
     var head=cells(lines[0]).map(function(s){return s.trim()});
-    var map={'产品名称':'product_name','采购单价':'unit_cost_cny','SKU产品名称':'sku','品类':'category'};
-    COLS.forEach(function(c){map[c.csv]=c.key;map[c.label]=c.key;map[c.key]=c.key});
+    var map=headMap();
     var keys=head.map(function(h){return map[h]||h});
     return lines.slice(1).map(function(l){var v=cells(l),o={};keys.forEach(function(k,i){if(k)o[k]=(v[i]||'').trim()});return o});
   }
@@ -452,10 +461,11 @@
     csv:'② CSV（含表头）粘贴录入 · 第一行为表头，支持引号内逗号，空值留空即可',
     json:'③ JSON 数组粘贴录入 · [{"采购单号":"...","SKU":"..."}]，也支持英文键名或 {"records":[...]}'};
   function safeRecords(){
-    if(MODE==='table')return collectRows();
-    if(MODE==='csv'){var t=$('csvText').value.trim();return t?parseDelimited(t,t.indexOf('\t')>=0?'\t':','):[]}
+    if(MODE==='table')return collectRows().map(normRec);
+    if(MODE==='csv'){var t=$('csvText').value.trim();return t?parseDelimited(t,t.indexOf('\t')>=0?'\t':',').map(normRec):[]}
     var j=$('jsonText').value.trim();if(!j)return [];
-    var v=JSON.parse(j);return Array.isArray(v)?v:(Array.isArray(v.records)?v.records:[v]);
+    var v=JSON.parse(j),rs=Array.isArray(v)?v:(Array.isArray(v.records)?v.records:[v]);
+    return rs.map(normRec);
   }
   function preview(){
     if(!$('previewBox'))return;

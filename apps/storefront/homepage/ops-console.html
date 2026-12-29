@@ -435,6 +435,8 @@ VIEWS.procurement=async()=>{
   const savePC=()=>{CACHE.pcMode=PC.mode;CACHE.pcCsv=PC.csv;CACHE.pcJson=PC.json;CACHE.pcRows=PC.rows};
   const headMap=()=>{const m={'产品名称':'product_name','采购单价':'unit_cost_cny','SKU产品名称':'sku','品类':'category'};
     PC.ecols.forEach(c=>{m[c.csv]=c.key;m[c.label]=c.key;m[c.key]=c.key});return m};
+  // 三种方式统一成英文键名，避免 JSON / 旧表头中文键在预览与必填校验里被误判为缺字段
+  const normRec=r=>{const m=headMap(),o={};Object.keys(r||{}).forEach(k=>{const nk=m[String(k).trim()]||String(k).trim();o[nk]=r[k]});return o};
   const splitLine=(line,sep)=>{const out=[];let cur='',q=false;
     for(let i=0;i<line.length;i++){const ch=line[i];
       if(ch==='"'){if(q&&line[i+1]==='"'){cur+='"';i++}else q=!q}
@@ -453,13 +455,17 @@ VIEWS.procurement=async()=>{
     }).filter(o=>o.po_number&&o.sku);
   }
   function currentRecords(){
-    if(PC.mode==='table')return tableRows();
-    if(PC.mode==='csv')return parseText(PC.csv,PC.csv.indexOf('\t')>=0?'\t':',');
-    let j;try{j=JSON.parse(PC.json||'[]')}catch(e){throw new Error('JSON 解析失败：'+e.message)}
-    if(Array.isArray(j))return j;
-    if(Array.isArray(j.records))return j.records;
-    if(j.csv)return parseText(String(j.csv),',');
-    return [j];
+    let rs=[];
+    if(PC.mode==='table')rs=tableRows();
+    else if(PC.mode==='csv')rs=parseText(PC.csv,PC.csv.indexOf('\t')>=0?'\t':',');
+    else{
+      let j;try{j=JSON.parse(PC.json||'[]')}catch(e){throw new Error('JSON 解析失败：'+e.message)}
+      if(Array.isArray(j))rs=j;
+      else if(Array.isArray(j.records))rs=j.records;
+      else if(j.csv)rs=parseText(String(j.csv),',');
+      else rs=[j];
+    }
+    return rs.map(normRec);
   }
   function preview(){
     const el=$('pc_preview');if(!el)return;
@@ -554,13 +560,14 @@ VIEWS.procurement=async()=>{
     if(!rs.length){msg('✗ 当前方式未识别到数据，请先录入或点「填入示例」');preview();return}
     const miss=rs.filter(r=>!r.po_number||!r.sku).length;
     if(miss){msg('✗ '+miss+' 条记录缺 采购单号 / SKU，请先补齐');preview();return}
+    const modeLabel=MODE_LABEL[PC.mode];
     if(PC.mode==='table')payload={records:rs};
     else if(PC.mode==='csv')payload={csv:PC.csv};
     else payload={json:PC.json};
-    msg('['+MODE_LABEL[PC.mode]+'] 上传 '+rs.length+' 条采购数据中…');
+    msg('['+modeLabel+'] 上传 '+rs.length+' 条采购数据中…');
     const x=await call('/api/ops/procurement/upload','POST',payload);
     if(x){const bad=(x.results||[]).filter(r=>!r.ok);
-      msg('✓ '+MODE_LABEL[PC.mode]+'：已上传 '+x.succeeded+'/'+x.received+' 条；扩展字段落可见列、实拍照片同步图集、页面即时更新'+(bad.length?'；失败 '+bad.length+' 条：'+bad.map(b=>b.error).join(' / '):''),true);render()}
+      msg('✓ '+modeLabel+'：已上传 '+x.succeeded+'/'+x.received+' 条；扩展字段落可见列、实拍照片同步图集、页面即时更新'+(bad.length?'；失败 '+bad.length+' 条：'+bad.map(b=>b.error).join(' / '):''),true);render()}
   };
   window.delProc=async id=>{if(!confirm('确认删除该采购单？此操作会写入审计日志，用于审查清除不合规记录。'))return;
     const x=await call('/api/ops/procurement/'+encodeURIComponent(id),'DELETE');if(x){msg('✓ 采购单已删除 '+(x.deleted||0)+' 条',true);render()}};
