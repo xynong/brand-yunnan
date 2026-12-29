@@ -3242,6 +3242,10 @@ export default {
         await env.DB.prepare(`UPDATE access_keys SET active=0 WHERE id=?`).bind(String(b.id)).run();
         return json({ ok: true, revoked: b.id }, 200, origin);
       }
+      if (b?.id && b?.active === true) {
+        await env.DB.prepare(`UPDATE access_keys SET active=1 WHERE id=?`).bind(String(b.id)).run();
+        return json({ ok: true, enabled: b.id }, 200, origin);
+      }
       const role = String(b?.role || 'viewer');
       if (!['owner', 'agent', 'viewer'].includes(role)) return json({ error: 'Invalid role' }, 400, origin);
       const token = `XYONG-${role.toUpperCase()}-${crypto.randomUUID().replace(/-/g, '').slice(0, 20).toUpperCase()}`;

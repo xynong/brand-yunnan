@@ -208,6 +208,12 @@ const categoryNames: Record<string, Record<Language, string>> = {
 };
 
 const categorySlugs = ['coffee', 'tea', 'truffle', 'essential-oil'] as const;
+const categoryLinks: Record<string, string> = {
+  coffee: '/coffee.html',
+  tea: '/tea.html',
+  truffle: '/truffle.html',
+  'essential-oil': '/oil.html',
+};
 
 // 英文界面用 CSV 生成的对照表输出纯英文，未收录的新 SKU 自动回退中文。
 // gallery 为实拍图集，主图仍由 D1 的 cover_url 驱动。
@@ -753,7 +759,7 @@ function App() {
         </div>
         <div className="chips">
           {categorySlugs.map(category => (
-            <span key={category}>{categoryName(category)}</span>
+            <a key={category} href={categoryLinks[category]}>{categoryName(category)}</a>
           ))}
         </div>
 
