@@ -430,6 +430,7 @@ VIEWS.support=async()=>{
     if(await call('/api/ops/support/'+id,'PATCH',{status:'replied',reply:v}))render();
   };
   window.closeT=async(id)=>{if(await call('/api/ops/support/'+id,'PATCH',{status:'closed'}))render()};
+  window.delT=async(id)=>{if(confirm('确认删除该工单？将从 D1 永久移除，不可恢复。')){if(await call('/api/ops/support/'+id,'DELETE'))render()}};
   window.fillReply=(id,txt)=>{$('rp_'+id).value=txt;$('rp_'+id).focus()};
   const topicLabel=t=>({'product':'产品咨询','shipping':'物流 / 交付','order':'订单咨询','payment':'支付','refund':'退换货','inquiry':'询价下单','wholesale':'批发 / 零售','corporate':'企业礼盒','sourcing':'产地定制 / 拼配','brand':'品牌入驻 / 渠道合作','general':'综合咨询'}||{})[t]||t||'咨询';
   const cards=tickets.map(x=>{
@@ -457,7 +458,7 @@ VIEWS.support=async()=>{
       orderHtml+
       (x.reply?'<div class="note" style="background:var(--brand2);border-left:3px solid var(--brand);padding:8px 10px;border-radius:6px;margin:8px 0"><b>已回复：</b>'+esc(x.reply)+'</div>':'')+
       '<div class="row" style="margin-top:10px"><textarea id="rp_'+esc(x.id)+'" rows="2" placeholder="输入给 '+esc(x.name||'客户')+' 的回复（发送后会发邮件到 '+esc(x.email||'客户邮箱')+'）" style="flex:1;min-width:240px"></textarea></div>'+
-      '<div class="row" style="margin:6px 0 0">'+btn('发送回复',()=>window.reply(x.id),'sm')+btn('关闭工单',()=>window.closeT(x.id),'sm gray')+quick+'</div>'+
+      '<div class="row" style="margin:6px 0 0">'+btn('发送回复',()=>window.reply(x.id),'sm')+btn('关闭工单',()=>window.closeT(x.id),'sm gray')+btn('删除工单',()=>window.delT(x.id),'sm ghost')+quick+'</div>'+
     '</article>';
   }).join('');
   $('view').innerHTML=

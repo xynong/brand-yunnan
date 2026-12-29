@@ -3316,6 +3316,12 @@ export default {
       if (b?.reply && t?.email) await sendMail(env, String(t.email), `工单回复 ${t.ticket_no} · XYONG 云南精品园`, [String(b.reply), '', '如需继续沟通，直接回复本邮件或到 xyong.ccwu.cc/support 提交新工单。']);
       return json({ ok: true, status }, 200, origin);
     }
+    if (supportPatch && request.method === 'DELETE') {
+      const acc = await resolveAccess(request, env);
+      const r = await env.DB.prepare(`DELETE FROM support_tickets WHERE id=? OR ticket_no=?`).bind(supportPatch[1], supportPatch[1]).run();
+      await audit(env, acc!, 'TICKET_DELETE', url.pathname, 'ticket=' + supportPatch[1]);
+      return json({ ok: true, deleted: Number(r.meta?.changes || 0) }, 200, origin);
+    }
 
     // ================= Agent 审查 → 下达执行 =================
     if (url.pathname === '/api/ops/agent/execute' && request.method === 'POST') {
