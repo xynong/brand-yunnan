@@ -204,11 +204,12 @@ footer a:hover{color:var(--clay)}
   document.getElementById('langBtn').textContent=lang==='zh'?'EN':'中文';
   document.getElementById('inqForm').onsubmit=function(e){
     e.preventDefault();var f=e.target,msg=document.getElementById('msg');
-    var payload={name:f.name.value.trim(),email:f.email.value.trim(),phone:f.phone.value.trim(),
-      message:'[Inquire & Order] '+(cur?cur.category_label:'产品')+' | SKU '+sku+' | Qty '+f.qty.value.trim()+' | '+f.message.value.trim(),source:'product_detail'};
+    var payload={name:f.name.value.trim(),email:f.email.value.trim(),phone:f.phone.value.trim(),qty:f.qty.value.trim(),sku:sku,
+      topic:'inquiry',source:'product_detail',
+      message:'[Inquire & Order] '+(cur?cur.category_label:'产品')+' | SKU '+sku+' | Qty '+f.qty.value.trim()+' | '+f.message.value.trim()};
     fetch(API+'/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
       .then(function(r){if(!r.ok)throw 0;return r.json()})
-      .then(function(){msg.textContent=T('询单已送达，我们会在一个工作日内回复。','Inquiry received. We reply within one business day.');f.reset()})
+      .then(function(d){msg.textContent=T('询单已送达'+(d&&d.ticket_no?'（工单号 '+d.ticket_no+'）':'')+'，我们会在一个工作日内回复。','Inquiry received'+(d&&d.ticket_no?' (Ticket '+d.ticket_no+')':'')+'. We reply within one business day.');f.reset()})
       .catch(function(){msg.textContent=T('提交未成功，可直接发邮件至 xyong@xyong.ccwu.cc','Submission failed — email xyong@xyong.ccwu.cc')});
   };
   fetch(API+'/api/store/catalog?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){

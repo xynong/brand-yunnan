@@ -1949,15 +1949,34 @@ export default {
       const b = await body(request);
       if (!b?.email && !b?.message) return json({ error: '请留下邮箱或留言' }, 400, origin);
       const id = rid();
+      const email = String(b.email || '').trim().toLowerCase();
+      const name = String(b.name || '').trim();
+      const message = String(b.message || '').trim();
       await env.DB.prepare(`INSERT INTO leads (id,email,name,country,source,source_detail,stage,score,notes,consent) VALUES (?,?,?,?,?,?,?,?,?,?)`)
-        .bind(id, String(b.email || null), String(b.name || null), String(b.country || null), 'contact', 'storefront_contact_form', 'new', 10, String(b.message || ''), 0).run();
+        .bind(id, email || null, name || null, String(b.country || null), String(b.source || 'contact'), String(b.source === 'product_detail' ? 'product_inquiry_form' : 'storefront_contact_form'), 'new', 10, message, 0).run();
       await env.DB.prepare(`INSERT INTO lead_events (id,lead_id,event_type,channel,metadata_json) VALUES (?,?,?,?,?)`)
-        .bind(rid(), id, 'inquiry', 'contact_form', JSON.stringify({ message: String(b.message || '') })).run();
-      await notifyOwner(env, '新表单咨询', [
-        `姓名：${b.name || '未填'}`, `邮箱：${b.email || '未填'}`,
-        `国家：${b.country || '未填'}`, `留言：${b.message || '（空）'}`,
+        .bind(rid(), id, 'inquiry', 'contact_form', JSON.stringify({ message, phone: String(b.phone || ''), qty: String(b.qty || ''), sku: String(b.sku || '') })).run();
+      // 打通客户工单：前台询价/联系表单同步生成 open 工单，中台「客服工单 / 订单咨询」立即可见、可回复（回复会发邮件给客户）
+      let ticket_no = '';
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        const d = new Date();
+        const stamp = `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`;
+        ticket_no = `TKT-${stamp}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+        const extra = [
+          b.phone ? `电话：${String(b.phone).trim()}` : '',
+          b.qty ? `数量：${String(b.qty).trim()}` : '',
+          b.sku ? `SKU：${String(b.sku).trim()}` : '',
+        ].filter(Boolean).join(' · ');
+        const ticketMsg = (message + (extra ? '\n' + extra : '')).slice(0, 4000);
+        await env.DB.prepare(`INSERT INTO support_tickets (id,ticket_no,order_no,email,name,topic,message) VALUES (?,?,?,?,?,?,?)`)
+          .bind(rid(), ticket_no, String(b.order_no || '').trim() || null, email, name, String(b.topic || 'inquiry'), ticketMsg).run();
+      }
+      await notifyOwner(env, ticket_no ? `新表单咨询 ${ticket_no}（已建客户工单）` : '新表单咨询', [
+        `姓名：${name || '未填'}`, `邮箱：${email || '未填'}`,
+        `电话：${b.phone || '未填'}`, `数量：${b.qty || '未填'}`,
+        `工单号：${ticket_no || '（无有效邮箱，未建工单）'}`, `留言：${message || '（空）'}`,
       ]);
-      return json({ ok: true }, 201, origin);
+      return json({ ok: true, ticket_no: ticket_no || undefined }, 201, origin);
     }
 
     if (url.pathname === '/api/acquisition/event' && request.method === 'POST') {

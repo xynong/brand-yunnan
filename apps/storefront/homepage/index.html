@@ -340,8 +340,8 @@ footer{background:var(--ink);color:#E8E5DD;padding:70px 0 28px}
   nf.addEventListener('submit',function(e){e.preventDefault();var email=nf.email.value.trim();if(!email)return;
     post('/api/subscribe',{email:email,source:'homepage_newsletter'},function(){nn.textContent=(lang==='zh'?'已订阅，谢谢。下一封山间来信见。':'Subscribed. See you in the next letter.');nf.reset()},function(){nn.textContent=(lang==='zh'?'网络未连通，请稍后再试或写信至 xyong@xyong.ccwu.cc':'Network unavailable — please retry or email xyong@xyong.ccwu.cc')})});
   var cf=document.getElementById('contactForm'),cn=document.getElementById('contactNote');
-  cf.addEventListener('submit',function(e){e.preventDefault();var d={name:cf.name.value.trim(),email:cf.email.value.trim(),message:'['+cf.topic.value+'] '+cf.message.value.trim(),source:'homepage_wholesale'};
-    post('/api/contact',d,function(){cn.textContent=(lang==='zh'?'询单已送达，我们会在一个工作日内回复。':'Inquiry received. We reply within one business day.');cf.reset()},function(){cn.textContent=(lang==='zh'?'提交未成功，可直接发邮件到 xyong@xyong.ccwu.cc':'Submission failed — email xyong@xyong.ccwu.cc directly');location.href='mailto:xyong@xyong.ccwu.cc?subject=XYONG%20Wholesale%20Inquiry'})});
+  cf.addEventListener('submit',function(e){e.preventDefault();var d={name:cf.name.value.trim(),email:cf.email.value.trim(),topic:cf.topic.value,message:'['+cf.topic.value+'] '+cf.message.value.trim(),source:'homepage_wholesale'};
+    post('/api/contact',d,function(r){cn.textContent=(lang==='zh'?'询单已送达'+(r&&r.ticket_no?'（工单号 '+r.ticket_no+'）':'')+'，我们会在一个工作日内回复。':'Inquiry received'+(r&&r.ticket_no?' (Ticket '+r.ticket_no+')':'')+'. We reply within one business day.');cf.reset()},function(){cn.textContent=(lang==='zh'?'提交未成功，可直接发邮件到 xyong@xyong.ccwu.cc':'Submission failed — email xyong@xyong.ccwu.cc directly');location.href='mailto:xyong@xyong.ccwu.cc?subject=XYONG%20Wholesale%20Inquiry'})});
   function esc(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
   function renderFour(d){
     var grid=document.getElementById('fourGrid');

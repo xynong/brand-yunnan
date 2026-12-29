@@ -431,7 +431,7 @@ VIEWS.support=async()=>{
   };
   window.closeT=async(id)=>{if(await call('/api/ops/support/'+id,'PATCH',{status:'closed'}))render()};
   window.fillReply=(id,txt)=>{$('rp_'+id).value=txt;$('rp_'+id).focus()};
-  const topicLabel=t=>({'product':'产品咨询','shipping':'物流 / 交付','order':'订单咨询','payment':'支付','refund':'退换货'}||{})[t]||t||'咨询';
+  const topicLabel=t=>({'product':'产品咨询','shipping':'物流 / 交付','order':'订单咨询','payment':'支付','refund':'退换货','inquiry':'询价下单','wholesale':'批发 / 零售','corporate':'企业礼盒','sourcing':'产地定制 / 拼配','brand':'品牌入驻 / 渠道合作','general':'综合咨询'}||{})[t]||t||'咨询';
   const cards=tickets.map(x=>{
     const o=x.order_no?orderByNo[x.order_no]:null;
     const orderHtml=o
@@ -452,7 +452,7 @@ VIEWS.support=async()=>{
       '</div>'+
       '<div class="kv" style="grid-template-columns:76px 1fr">'+
         '<div class="k">客户</div><div class="v">'+esc(x.name||'—')+' · <span class="mono">'+esc(x.email||'—')+'</span>'+(x.order_no?' · 订单 <span class="mono">'+esc(x.order_no)+'</span>':'')+'</div>'+
-        '<div class="k">咨询内容</div><div class="v" style="background:#fffaf0;border-left:3px solid var(--warn);padding:8px 10px;border-radius:6px">'+esc(x.message||'（无内容）')+'</div>'+
+        '<div class="k">咨询内容</div><div class="v" style="background:#fffaf0;border-left:3px solid var(--warn);padding:8px 10px;border-radius:6px;white-space:pre-wrap">'+esc(x.message||'（无内容）')+'</div>'+
       '</div>'+
       orderHtml+
       (x.reply?'<div class="note" style="background:var(--brand2);border-left:3px solid var(--brand);padding:8px 10px;border-radius:6px;margin:8px 0"><b>已回复：</b>'+esc(x.reply)+'</div>':'')+
