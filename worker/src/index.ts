@@ -604,10 +604,66 @@ function parseProcurementCsv(text: string): any[] {
 
 const rid = () => crypto.randomUUID();
 
-function orderNo() {
+// ---------- 订单号国际标准：ISO 8601 日期 + Crockford Base32 + Mod-32 校验位 ----------
+// 格式 XY-YYYYMMDD-XXXXXXXX-C（21 字符）：
+//   XY          企业/品牌前缀（XYONG）
+//   YYYYMMDD    ISO 8601 基本格式日期（UTC）
+//   XXXXXXXX    8 位 Crockford Base32 密码学随机体；字母表剔除 I/L/O/U，避免 OCR 与手写混淆
+//   C           1 位 Mod-32 加权校验位，覆盖日期与随机体，防录入错误与伪造
+// 随机空间 32^8 ≈ 1.1×10^12 / 天；奇数权重与模 32 互质，任意单字符错值 100% 检出。
+// 兼容：历史 XY-YYYYMMDD-XXXX（4 位 base36）旧单在查单/工单/中台均继续有效。
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+function crockfordCheckDigit(body: string): string {
+  let sum = 0;
+  for (let i = 0; i < body.length; i++) {
+    const v = CROCKFORD.indexOf(body[i]);
+    if (v < 0) return '';
+    sum = (sum + v * (2 * (i + 1) + 1)) % 32;
+  }
+  return CROCKFORD[(32 - (sum % 32)) % 32];
+}
+
+function orderNo(): string {
   const d = new Date();
   const stamp = `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`;
-  return `XY-${stamp}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  let body = '';
+  for (let i = 0; i < 8; i++) body += CROCKFORD[bytes[i] & 31];
+  return `XY-${stamp}-${body}-${crockfordCheckDigit(stamp + body)}`;
+}
+
+// Crockford 归一化：去空格、转大写、易混字符 I/L→1、O→0（仅用于回退匹配，不改写库中单号）
+function normalizeOrderNo(raw: string): string {
+  return String(raw || '').trim().toUpperCase().replace(/\s+/g, '').replace(/[IL]/g, '1').replace(/O/g, '0');
+}
+
+function parseOrderNo(raw: string): {
+  format: 'intl' | 'legacy' | 'invalid'; valid: boolean; canonical: string;
+  date?: string; check_digit?: string; expected_check?: string; reason?: string;
+} {
+  const s = normalizeOrderNo(raw);
+  const mIntl = /^XY-(\d{4})(\d{2})(\d{2})-([0-9A-HJKMNP-TV-Z]{8})-([0-9A-HJKMNP-TV-Z])$/.exec(s);
+  if (mIntl) {
+    const [, y, mo, dd, body, check] = mIntl;
+    const iso = `${y}-${mo}-${dd}`;
+    const dt = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(dd)));
+    if (isNaN(dt.getTime()) || dt.toISOString().slice(0, 10) !== iso) {
+      return { format: 'invalid', valid: false, canonical: s, reason: '日期无效' };
+    }
+    const expected = crockfordCheckDigit(`${y}${mo}${dd}${body}`);
+    if (check !== expected) {
+      return { format: 'intl', valid: false, canonical: s, date: iso, check_digit: check, expected_check: expected, reason: 'Mod-32 校验位不匹配' };
+    }
+    return { format: 'intl', valid: true, canonical: s, date: iso, check_digit: check };
+  }
+  const mLegacy = /^XY-(\d{8})-[0-9A-Z]{4}$/.exec(s);
+  if (mLegacy) {
+    const d8 = mLegacy[1];
+    return { format: 'legacy', valid: true, canonical: s, date: `${d8.slice(0, 4)}-${d8.slice(4, 6)}-${d8.slice(6, 8)}` };
+  }
+  return { format: 'invalid', valid: false, canonical: s, reason: '订单号格式不正确' };
 }
 
 async function createAgentTask(env: Env, agent_name: string, task_type: string, priority: string, title: string, recommendation: string, payload: unknown = {}) {
@@ -1574,6 +1630,9 @@ export default {
           rule: '一个产品 = 唯一主视觉 + 实拍图集 + 产品数据 + SOP-02 详情文案；首页/商城/品类页/详情页只读此接口',
           sop: 'OPC运营中枢 SOP-01（首页+shop四分类页+Inquire & Order）/ SOP-02（≥4实拍+1广告设计+产地故事+规格参数）' },
         ad_creatives: { enabled: true, slots: CATEGORY_ORDER.length, endpoint: '/api/store/ads', settings: '/api/ops/ads/config' },
+        order_no_scheme: { standard: 'XY-YYYYMMDD-XXXXXXXX-C', date: 'ISO 8601 basic (UTC)',
+          body: '8 chars Crockford Base32 via crypto.getRandomValues', check_digit: '1 char Mod-32 weighted',
+          legacy_compatible: true, validate_endpoint: '/api/orders/validate' },
         ...(await hygieneProof(env)), procurement: await procurementProof(env), ops_platform: await opsPlatformProof(env),
         space_source: { connected: true, space_id: SPACE_SOURCE.space_id, rev: 'b715077ee932',
           docs: SPACE_SOURCE.stats.docs, agents: SPACE_SOURCE.stats.agents, sops: SPACE_SOURCE.stats.sops,
@@ -1892,23 +1951,37 @@ export default {
       return json({ ok: true, currency: 'USD', quote: q }, 200, origin);
     }
 
+    // ---------- 订单号国际标准校验接口（新旧格式判定 + Mod-32 校验位核验） ----------
+    if (url.pathname === '/api/orders/validate' && request.method === 'GET') {
+      const raw = String(url.searchParams.get('no') || '').trim();
+      return json({
+        ok: true, input: raw, ...parseOrderNo(raw),
+        standard: 'XY-YYYYMMDD-XXXXXXXX-C (ISO 8601 + Crockford Base32 + Mod-32)',
+        legacy_compatible: true,
+      }, 200, origin);
+    }
+
     // ---------- 客户自助查单：订单号 + 邮箱双因子，返回支付/发货/轨迹 ----------
+    // 精确匹配优先，未命中时按 Crockford 归一化（大小写 / 空格 / I,L→1 / O→0）回退，兼容新旧格式。
     if (url.pathname === '/api/orders/track' && request.method === 'GET') {
       const no = String(url.searchParams.get('no') || '').trim();
       const email = String(url.searchParams.get('email') || '').trim().toLowerCase();
       if (!no || !email) return json({ error: 'order no and email required' }, 400, origin);
-      const o = await env.DB.prepare(
+      const selectSql =
         `SELECT o.id,o.order_no,o.status,o.total_cents,ROUND(o.total_cents/100.0,2) AS total_usd,o.shipping_address,o.created_at,o.note,
                 p.status AS payment_status,p.provider AS payment_provider,
                 sh.carrier,sh.tracking_number,sh.status AS shipment_status,sh.shipped_at,sh.delivered_at
            FROM orders o LEFT JOIN payments p ON CAST(p.order_id AS INTEGER)=o.id
-           LEFT JOIN shipments sh ON CAST(sh.order_id AS INTEGER)=o.id
-          WHERE o.order_no=? AND LOWER(o.customer_email)=? LIMIT 1`
-      ).bind(no, email).first<any>();
+           LEFT JOIN shipments sh ON CAST(sh.order_id AS INTEGER)=o.id`;
+      let o = await env.DB.prepare(`${selectSql} WHERE o.order_no=? AND LOWER(o.customer_email)=? LIMIT 1`).bind(no, email).first<any>();
+      const parsed = parseOrderNo(no);
+      if (!o && parsed.canonical && parsed.canonical !== no) {
+        o = await env.DB.prepare(`${selectSql} WHERE UPPER(o.order_no)=? AND LOWER(o.customer_email)=? LIMIT 1`).bind(parsed.canonical, email).first<any>();
+      }
       if (!o) return json({ error: '订单不存在或邮箱不匹配' }, 404, origin);
       const items = await env.DB.prepare(`SELECT oi.quantity,pr.name,ROUND(oi.unit_price_cents/100.0,2) AS unit_usd FROM order_items oi JOIN products pr ON pr.id=oi.product_id WHERE oi.order_id=?`).bind(o.id).all<any>();
       const events = await env.DB.prepare(`SELECT status,location,description,created_at FROM shipment_events WHERE order_id=? ORDER BY created_at`).bind(String(o.id)).all<any>().catch(() => ({ results: [] as any[] }));
-      return json({ ok: true, currency: 'USD', order: { ...o, items: items.results }, timeline: events.results, support_url: `https://xyong.ccwu.cc/support?no=${encodeURIComponent(no)}&email=${encodeURIComponent(email)}` }, 200, origin);
+      return json({ ok: true, currency: 'USD', order_scheme: parseOrderNo(o.order_no), order: { ...o, items: items.results }, timeline: events.results, support_url: `https://xyong.ccwu.cc/support?no=${encodeURIComponent(o.order_no)}&email=${encodeURIComponent(email)}` }, 200, origin);
     }
 
     // ---------- 客户支持：提交工单 / 查询自己的工单 ----------

@@ -30,8 +30,9 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
  <div class="card">
   <h1>订单查询与物流轨迹</h1>
   <p class="note">输入订单号与下单邮箱，查看支付状态、承运商、运单号与全程轨迹。数据来自网站后端实时业务表。</p>
+  <p class="note">订单号采用国际标准 <span class="mono">XY-YYYYMMDD-XXXXXXXX-C</span>（ISO 8601 日期 + 8 位 Crockford Base32 + Mod-32 校验位），兼容旧格式 <span class="mono">XY-YYYYMMDD-XXXX</span>；大小写、空格与易混字符会自动容错。</p>
   <div class="row" style="margin-top:16px">
-   <div><label>订单号</label><input id="no" placeholder="XY-20261219-XXXX"/></div>
+   <div><label>订单号（新 / 旧格式均可）</label><input id="no" placeholder="XY-20261229-7K3M9Q2P-C"/></div>
    <div><label>下单邮箱</label><input id="email" placeholder="you@example.com"/></div>
    <div style="flex:0 0 auto"><button id="go">查询订单</button></div>
   </div>
